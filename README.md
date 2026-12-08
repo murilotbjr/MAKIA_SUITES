@@ -3,7 +3,7 @@
 Portal estático para consultar o calendário e os dados de reservas das abas
 **CALENDÁRIO** e **DADOS RESERVAS** da planilha.
 
-A identidade visual usa o logo Makía Suites e uma paleta inspirada no mar, na
+A identidade visual usa o logo Makia Suites e uma paleta inspirada no mar, na
 areia e no sol de Muro Alto. A tipografia prioriza Aptos Narrow quando
 disponível no dispositivo, com alternativas estreitas de sistema.
 
