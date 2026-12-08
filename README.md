@@ -1,1 +1,51 @@
-# MAKIA_SUITES
+# MAKIA SUITES — Portal de reservas
+
+Portal estático para consultar o calendário e os dados de reservas das abas
+**CALENDÁRIO** e **DADOS RESERVAS** da planilha.
+
+A identidade visual usa o logo Makía Suites e uma paleta inspirada no mar, na
+areia e no sol de Muro Alto. A tipografia prioriza Aptos Narrow quando
+disponível no dispositivo, com alternativas estreitas de sistema.
+
+## Como os dados se conectam
+
+O código da unidade na coluna **Apartamento Designado** é a chave que liga as
+reservas ao calendário. Para uma data, o portal associa a reserva à unidade
+quando a data pertence ao intervalo **check-in (inclusivo) até check-out
+(exclusivo)**. Assim, não depende do nome do hóspede nem da posição da linha na
+planilha para fazer o vínculo. A visualização mensal mostra as estadias como
+barras que atravessam as diárias reservadas, agrupadas por unidade; reservas
+simultâneas ficam em linhas separadas. A aba CALENDÁRIO continua sendo a
+referência de disponibilidade (livre, reservado ou bloqueado), e cada barra
+abre os detalhes da reserva com um clique.
+
+## Atualizar os dados
+
+O exportador usa apenas a biblioteca padrão do Python e lê diretamente o `.xlsx`:
+
+```bash
+python3 scripts/export_workbook.py "MAKIA SUITES - GESTÃO.xlsx"
+```
+
+O comando gera `data.json`, consumido pelo portal sem serviços externos ou
+dependências de runtime. Sempre que atualizar a planilha, gere novamente esse
+arquivo e publique a alteração junto com o site.
+
+## Publicar no GitHub Pages
+
+1. Envie `index.html`, `styles.css`, `app.js`, `data.json`, o arquivo
+   `LOGO_MAKIA_SUITES-02 (1).png` e
+   `.github/workflows/pages.yml` para o repositório.
+2. Em **Settings → Pages**, selecione **GitHub Actions** como origem.
+3. Faça push para a branch `main`; o workflow publica o site automaticamente.
+
+Para testar localmente, execute `python3 -m http.server 8000` na pasta do
+projeto e abra `http://localhost:8000`. Abrir `index.html` diretamente como
+arquivo não funciona porque o navegador bloqueia o carregamento de `data.json`.
+
+## Privacidade
+
+O `data.json` publicado contém nomes, datas, status, valores e observações
+exportados da planilha. GitHub Pages é hospedagem estática: qualquer pessoa com
+acesso ao site também pode baixar esse arquivo. Não publique o portal em um
+repositório/site público se esses dados não puderem ser divulgados.
