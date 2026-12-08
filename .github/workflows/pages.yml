@@ -25,15 +25,16 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+      - name: Prepare site files
+        run: |
+          mkdir -p "$RUNNER_TEMP/makia-pages"
+          cp index.html styles.css app.js data.json \
+            "LOGO_MAKIA_SUITES-02 (1).png" \
+            "$RUNNER_TEMP/makia-pages/"
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: |
-            index.html
-            styles.css
-            app.js
-            data.json
-            LOGO_MAKIA_SUITES-02 (1).png
+          path: ${{ runner.temp }}/makia-pages
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
