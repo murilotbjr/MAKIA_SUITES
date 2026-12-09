@@ -131,21 +131,17 @@
                 <span class="visually-hidden">Buscar por hóspede, unidade ou origem</span>
                 <input id="reservation-search" type="search" placeholder="Buscar hóspede, unidade ou origem">
               </label>
+              <button id="column-selector-button" class="column-selector-button" type="button" aria-expanded="false" aria-controls="column-selector">
+                Colunas
+              </button>
+              <div id="column-selector" class="column-selector" hidden></div>
             </div>
             <p class="result-count" id="reservation-count" aria-live="polite"></p>
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr>
-                    <th>Hóspede</th>
-                    <th>Unidade</th>
-                    <th>Check-in</th>
-                    <th>Check-out</th>
-                    <th>Hóspedes</th>
-                    <th>Status</th>
-                    <th>Origem</th>
-                    <th class="numeric">Líquido</th>
-                  </tr>
+                  <tr id="reservation-header"></tr>
+                  <tr id="reservation-column-filters" class="column-filter-row"></tr>
                 </thead>
                 <tbody id="reservation-rows"></tbody>
               </table>

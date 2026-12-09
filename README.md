@@ -26,6 +26,11 @@ calendário visível são recortadas normalmente nas bordas, continuando até o
 último dia disponível da grade. O período personalizado atualiza o calendário,
 o resumo e a lista de reservas.
 
+Na aba Reservas, todos os campos operacionais da planilha podem ser exibidos
+ou ocultados pelo botão Colunas. Cada coluna visível possui seu próprio filtro
+de texto. O padrão mantém Hóspede, unidade, check-in, check-out, hóspedes,
+status, origem, líquido, preço e comissão.
+
 No modo mensal, as reservas usam as mesmas cores por origem da lista em
 cronograma e aparecem como barras contínuas com o nome do hóspede e a unidade.
 

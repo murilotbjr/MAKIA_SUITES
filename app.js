@@ -39,6 +39,10 @@ const elements = {
   reservationSearch: document.querySelector("#reservation-search"),
   reservationCount: document.querySelector("#reservation-count"),
   reservationRows: document.querySelector("#reservation-rows"),
+  reservationHeader: document.querySelector("#reservation-header"),
+  reservationColumnFilters: document.querySelector("#reservation-column-filters"),
+  columnSelectorButton: document.querySelector("#column-selector-button"),
+  columnSelector: document.querySelector("#column-selector"),
   calendarView: document.querySelector("#calendar-view"),
   reservationsView: document.querySelector("#reservations-view"),
   loadError: document.querySelector("#load-error"),
@@ -152,6 +156,39 @@ function reservationsForDate(day, unit) {
       && day < reservation.checkOut;
   });
 }
+
+const reservationColumns = [
+  { key: "guest", label: "Hóspede Principal", defaultVisible: true, type: "guest" },
+  { key: "checkIn", label: "Check-in", defaultVisible: true, type: "date" },
+  { key: "checkOut", label: "Check-out", defaultVisible: true, type: "date" },
+  { key: "guests", label: "Hóspedes", defaultVisible: true, type: "number" },
+  { key: "adults", label: "Hóspedes Adultos", defaultVisible: false, type: "number" },
+  { key: "children", label: "Crianças", defaultVisible: false, type: "number" },
+  { key: "nights", label: "Diárias", defaultVisible: false, type: "number" },
+  { key: "reservationDate", label: "Data Reserva", defaultVisible: false, type: "date" },
+  { key: "status", label: "Status", defaultVisible: true, type: "status" },
+  { key: "price", label: "Preço", defaultVisible: true, type: "currency" },
+  { key: "commission", label: "Comissão", defaultVisible: true, type: "currency" },
+  { key: "cleaningFee", label: "Valor Limpeza", defaultVisible: false, type: "currency" },
+  { key: "unit", label: "Apartamento Designado", defaultVisible: true, type: "text" },
+  { key: "net", label: "Líquido", defaultVisible: true, type: "currency" },
+  { key: "notes", label: "Observações / Solicitações", defaultVisible: false, type: "text" },
+  { key: "source", label: "Fonte", defaultVisible: true, type: "text" },
+  { key: "expectedPayment", label: "Data PG esperado", defaultVisible: false, type: "date" },
+  { key: "month", label: "Mês", defaultVisible: false, type: "text" },
+  { key: "support", label: "Apoio", defaultVisible: false, type: "text" },
+  { key: "date", label: "Data", defaultVisible: false, type: "date" },
+  { key: "receivedAmount", label: "Valor Recebido", defaultVisible: false, type: "currency" },
+  { key: "check", label: "Check", defaultVisible: false, type: "number" },
+  { key: "paymentStatus", label: "Recebimento", defaultVisible: false, type: "text" },
+  { key: "distribution", label: "Distribuição", defaultVisible: false, type: "date" },
+  { key: "checkText", label: "CHECAGEM", defaultVisible: false, type: "text" },
+];
+
+const visibleReservationColumns = new Set(
+  reservationColumns.filter((column) => column.defaultVisible).map((column) => column.key),
+);
+const reservationColumnFilters = Object.create(null);
 
 function makeElement(tag, className, content) {
   const node = document.createElement(tag);
@@ -637,6 +674,24 @@ function renderSelectedDate() {
   }
 }
 
+function renderReservationColumnSelector() {
+  elements.columnSelector.replaceChildren();
+  for (const column of reservationColumns) {
+    const option = makeElement("label", "column-selector-option");
+    const checkbox = makeElement("input", "");
+    checkbox.type = "checkbox";
+    checkbox.checked = visibleReservationColumns.has(column.key);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) visibleReservationColumns.add(column.key);
+      else visibleReservationColumns.delete(column.key);
+      renderReservations();
+    });
+    option.append(checkbox);
+    option.append(makeElement("span", "", column.label));
+    elements.columnSelector.append(option);
+  }
+}
+
 function renderSummary() {
   const period = activePeriod();
   const unit = selectedUnit();
@@ -668,27 +723,56 @@ function renderReservations() {
   const period = activePeriod();
   const unit = selectedUnit();
   const query = elements.reservationSearch.value.trim().toLocaleLowerCase("pt-BR");
+  const visibleColumns = reservationColumns.filter((column) => (
+    visibleReservationColumns.has(column.key)
+  ));
   const reservations = dataset.reservations
     .filter((reservation) => (
       (unit === "all" || reservation.unit === unit)
       && overlapsPeriod(reservation, period.start, period.end)
-      && [
-        reservation.guest,
-        reservation.unit,
-        reservation.source,
-        reservation.status,
-        reservation.notes,
-      ].join(" ").toLocaleLowerCase("pt-BR").includes(query)
+      && Object.values(reservation).join(" ").toLocaleLowerCase("pt-BR").includes(query)
+      && visibleColumns.every((column) => {
+        const filter = (reservationColumnFilters[column.key] || "").trim().toLocaleLowerCase("pt-BR");
+        if (!filter) return true;
+        return reservationColumnText(reservation, column).toLocaleLowerCase("pt-BR").includes(filter);
+      })
     ))
     .sort((left, right) => (left.checkIn || "").localeCompare(right.checkIn || ""));
 
   elements.reservationRows.replaceChildren();
   elements.reservationCount.textContent = `${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"} no período`;
 
+  elements.reservationHeader.replaceChildren();
+  elements.reservationColumnFilters.replaceChildren();
+  for (const column of visibleColumns) {
+    const header = makeElement("th", column.type === "currency" || column.type === "number" ? "numeric" : "", column.label);
+    elements.reservationHeader.append(header);
+
+    const filterCell = makeElement("th", "column-filter-cell");
+    const filterInput = makeElement("input", "column-filter-input");
+    filterInput.type = "search";
+    filterInput.placeholder = "Filtrar";
+    filterInput.value = reservationColumnFilters[column.key] || "";
+    filterInput.dataset.columnFilter = column.key;
+    filterInput.setAttribute("aria-label", `Filtrar ${column.label}`);
+    filterInput.addEventListener("input", () => {
+      reservationColumnFilters[column.key] = filterInput.value;
+      renderReservations();
+      const replacement = [...elements.reservationColumnFilters.querySelectorAll("[data-column-filter]")]
+        .find((input) => input.dataset.columnFilter === column.key);
+      if (replacement) {
+        replacement.focus();
+        replacement.setSelectionRange(replacement.value.length, replacement.value.length);
+      }
+    });
+    filterCell.append(filterInput);
+    elements.reservationColumnFilters.append(filterCell);
+  }
+
   if (!reservations.length) {
     const row = makeElement("tr");
     const cell = makeElement("td", "empty-row", "Nenhuma reserva encontrada neste período.");
-    cell.colSpan = 8;
+    cell.colSpan = Math.max(1, visibleColumns.length);
     row.append(cell);
     elements.reservationRows.append(row);
     return;
@@ -696,27 +780,34 @@ function renderReservations() {
 
   for (const reservation of reservations) {
     const row = makeElement("tr");
-    const guestCell = makeElement("td");
-    const guestButton = makeElement("button", "table-booking", reservation.guest || "Hóspede sem nome");
-    guestButton.type = "button";
-    guestButton.addEventListener("click", () => openReservation(reservation));
-    guestCell.append(guestButton);
-
-    const totalGuests = Number(reservation.adults || 0) + Number(reservation.children || 0);
-    const status = reservation.status || "";
-    const cells = [
-      guestCell,
-      makeElement("td", "", reservation.unit || "—"),
-      makeElement("td", "", formatDate(reservation.checkIn)),
-      makeElement("td", "", formatDate(reservation.checkOut)),
-      makeElement("td", "", totalGuests ? String(totalGuests) : "—"),
-      makeElement("td", "", statusLabels[status] || status || "Sem status"),
-      makeElement("td", "", reservation.source || "—"),
-      makeElement("td", "numeric", formatCurrency(reservation.net)),
-    ];
-    for (const cell of cells) row.append(cell);
+    for (const column of visibleColumns) {
+      const isNumeric = column.type === "currency" || column.type === "number";
+      const cell = makeElement("td", isNumeric ? "numeric" : "");
+      if (column.key === "guest") {
+        const guestButton = makeElement("button", "table-booking", reservation.guest || "Hóspede sem nome");
+        guestButton.type = "button";
+        guestButton.addEventListener("click", () => openReservation(reservation));
+        cell.append(guestButton);
+      } else {
+        cell.textContent = reservationColumnText(reservation, column);
+      }
+      row.append(cell);
+    }
     elements.reservationRows.append(row);
   }
+}
+
+function reservationColumnText(reservation, column) {
+  const value = reservation[column.key];
+  if (column.key === "guests") {
+    const total = Number(reservation.adults || 0) + Number(reservation.children || 0);
+    return total ? String(total) : "—";
+  }
+  if (column.type === "date") return value ? formatDate(value) : "—";
+  if (column.type === "currency") return formatCurrency(value);
+  if (column.type === "status") return statusLabels[value] || value || "Sem status";
+  if (column.type === "number") return value === null || value === undefined || value === "" ? "—" : String(value);
+  return value === null || value === undefined || value === "" ? "—" : String(value);
 }
 
 function addDetail(label, value) {
@@ -806,6 +897,7 @@ async function initialize() {
     for (const unit of dataset.units) {
       elements.unitFilter.append(new Option(unit, unit));
     }
+    renderReservationColumnSelector();
     elements.monthPicker.value = initialMonth(dataset.calendar);
     elements.monthPicker.disabled = false;
     elements.unitFilter.disabled = false;
@@ -837,6 +929,21 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.columnSelectorButton.addEventListener("click", () => {
+  const isHidden = elements.columnSelector.hidden;
+  elements.columnSelector.hidden = !isHidden;
+  elements.columnSelectorButton.setAttribute("aria-expanded", String(isHidden));
+});
+document.addEventListener("click", (event) => {
+  if (
+    !elements.columnSelector.hidden
+    && !elements.columnSelector.contains(event.target)
+    && event.target !== elements.columnSelectorButton
+  ) {
+    elements.columnSelector.hidden = true;
+    elements.columnSelectorButton.setAttribute("aria-expanded", "false");
+  }
+});
 elements.calendarFormat.addEventListener("change", () => {
   activeCalendarFormat = elements.calendarFormat.value;
   renderAll();

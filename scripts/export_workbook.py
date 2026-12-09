@@ -172,6 +172,12 @@ def export_reservations(rows):
                 "expectedPayment": excel_date(value(row, 16)),
                 "receivedAmount": numeric(value(row, 20)),
                 "paymentStatus": text(value(row, 22)).upper(),
+                "month": text(value(row, 17)),
+                "support": text(value(row, 18)),
+                "date": excel_date(value(row, 19)),
+                "check": numeric(value(row, 21)),
+                "distribution": excel_date(value(row, 23)),
+                "checkText": text(value(row, 26)),
             }
         )
     return reservations
