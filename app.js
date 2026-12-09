@@ -189,6 +189,7 @@ const visibleReservationColumns = new Set(
   reservationColumns.filter((column) => column.defaultVisible).map((column) => column.key),
 );
 const reservationColumnFilters = Object.create(null);
+const reservationColumnFilterValues = Object.create(null);
 
 function makeElement(tag, className, content) {
   const node = document.createElement(tag);
@@ -197,6 +198,24 @@ function makeElement(tag, className, content) {
   return node;
 }
 
+function uniqueColumnValues(reservations, column) {
+  const values = new Map();
+  for (const reservation of reservations) {
+    const label = reservationColumnText(reservation, column);
+    if (label === "—") continue;
+    if (!values.has(label)) values.set(label, label);
+  }
+  return [...values.keys()].sort((left, right) => (
+    left.localeCompare(right, "pt-BR", { numeric: true, sensitivity: "base" })
+  ));
+}
+
+function escapeFilterText(value) {
+  return String(value)
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
 function unitStatus(day, unit) {
   return dataset.calendar[day]?.[unit] ?? { state: "unknown", rate: null };
 }
@@ -732,9 +751,9 @@ function renderReservations() {
       && overlapsPeriod(reservation, period.start, period.end)
       && Object.values(reservation).join(" ").toLocaleLowerCase("pt-BR").includes(query)
       && visibleColumns.every((column) => {
-        const filter = (reservationColumnFilters[column.key] || "").trim().toLocaleLowerCase("pt-BR");
-        if (!filter) return true;
-        return reservationColumnText(reservation, column).toLocaleLowerCase("pt-BR").includes(filter);
+        const selectedValues = reservationColumnFilterValues[column.key];
+        if (!selectedValues || selectedValues.size === 0) return true;
+        return selectedValues.has(reservationColumnText(reservation, column));
       })
     ))
     .sort((left, right) => (left.checkIn || "").localeCompare(right.checkIn || ""));
@@ -749,23 +768,21 @@ function renderReservations() {
     elements.reservationHeader.append(header);
 
     const filterCell = makeElement("th", "column-filter-cell");
-    const filterInput = makeElement("input", "column-filter-input");
-    filterInput.type = "search";
-    filterInput.placeholder = "Filtrar";
-    filterInput.value = reservationColumnFilters[column.key] || "";
-    filterInput.dataset.columnFilter = column.key;
-    filterInput.setAttribute("aria-label", `Filtrar ${column.label}`);
-    filterInput.addEventListener("input", () => {
-      reservationColumnFilters[column.key] = filterInput.value;
-      renderReservations();
-      const replacement = [...elements.reservationColumnFilters.querySelectorAll("[data-column-filter]")]
-        .find((input) => input.dataset.columnFilter === column.key);
-      if (replacement) {
-        replacement.focus();
-        replacement.setSelectionRange(replacement.value.length, replacement.value.length);
-      }
+    const filterButton = makeElement(
+      "button",
+      "excel-filter-button",
+      reservationColumnFilterValues[column.key]?.size
+        ? `${reservationColumnFilterValues[column.key].size} selecionado(s)`
+        : "⌄",
+    );
+    filterButton.type = "button";
+    filterButton.title = `Filtrar ${column.label}`;
+    filterButton.setAttribute("aria-label", `Filtrar ${column.label}`);
+    filterButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openExcelColumnFilter(column);
     });
-    filterCell.append(filterInput);
+    filterCell.append(filterButton);
     elements.reservationColumnFilters.append(filterCell);
   }
 
@@ -808,6 +825,112 @@ function reservationColumnText(reservation, column) {
   if (column.type === "status") return statusLabels[value] || value || "Sem status";
   if (column.type === "number") return value === null || value === undefined || value === "" ? "—" : String(value);
   return value === null || value === undefined || value === "" ? "—" : String(value);
+}
+
+function openExcelColumnFilter(column) {
+  const existing = document.querySelector(".excel-filter-popover");
+  if (existing) existing.remove();
+
+  const period = activePeriod();
+  const unit = selectedUnit();
+  const sourceReservations = dataset.reservations.filter((reservation) => (
+    (unit === "all" || reservation.unit === unit)
+    && overlapsPeriod(reservation, period.start, period.end)
+  ));
+  const allValues = uniqueColumnValues(sourceReservations, column);
+  const selectedValues = new Set(reservationColumnFilterValues[column.key] || allValues);
+
+  const popover = makeElement("div", "excel-filter-popover");
+  popover.setAttribute("role", "dialog");
+  popover.setAttribute("aria-label", `Filtrar ${column.label}`);
+
+  const heading = makeElement("div", "excel-filter-heading");
+  heading.append(makeElement("strong", "", column.label));
+  const closeButton = makeElement("button", "excel-filter-close", "×");
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Fechar filtro");
+  closeButton.addEventListener("click", () => popover.remove());
+  heading.append(closeButton);
+  popover.append(heading);
+
+  const search = makeElement("input", "excel-filter-search");
+  search.type = "search";
+  search.placeholder = "Pesquisar valores";
+  popover.append(search);
+
+  const actions = makeElement("div", "excel-filter-actions");
+  const selectAll = makeElement("button", "", "Selecionar tudo");
+  const clearAll = makeElement("button", "", "Limpar");
+  selectAll.type = "button";
+  clearAll.type = "button";
+  actions.append(selectAll, clearAll);
+  popover.append(actions);
+
+  const options = makeElement("div", "excel-filter-options");
+  popover.append(options);
+
+  function renderOptions() {
+    const searchText = escapeFilterText(search.value);
+    options.replaceChildren();
+    for (const value of allValues) {
+      if (searchText && !escapeFilterText(value).includes(searchText)) continue;
+      const option = makeElement("label", "excel-filter-option");
+      const checkbox = makeElement("input", "");
+      checkbox.type = "checkbox";
+      checkbox.checked = selectedValues.has(value);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selectedValues.add(value);
+        else selectedValues.delete(value);
+      });
+      option.append(checkbox);
+      option.append(makeElement("span", "", value));
+      options.append(option);
+    }
+  }
+
+  search.addEventListener("input", renderOptions);
+  selectAll.addEventListener("click", () => {
+    for (const value of allValues) selectedValues.add(value);
+    renderOptions();
+  });
+  clearAll.addEventListener("click", () => {
+    for (const value of allValues) selectedValues.add(value);
+    renderOptions();
+  });
+
+  const apply = makeElement("button", "excel-filter-apply", "Aplicar");
+  apply.type = "button";
+  apply.addEventListener("click", () => {
+    if (selectedValues.size === allValues.length) {
+      reservationColumnFilterValues[column.key] = null;
+    } else {
+      reservationColumnFilterValues[column.key] = new Set(selectedValues);
+    }
+    popover.remove();
+    renderReservations();
+  });
+  popover.append(apply);
+
+  document.body.append(popover);
+  const buttonRect = document.activeElement?.getBoundingClientRect();
+  if (buttonRect) {
+    const left = Math.min(
+      window.innerWidth - 280,
+      Math.max(12, buttonRect.left),
+    );
+    popover.style.left = `${left}px`;
+    popover.style.top = `${Math.min(window.innerHeight - 420, buttonRect.bottom + 6)}px`;
+  }
+  renderOptions();
+  search.focus();
+
+  const closeOnOutside = (event) => {
+    if (!popover.contains(event.target)) {
+      popover.remove();
+      document.removeEventListener("click", closeOnOutside);
+    }
+  };
+  document.addEventListener("click", closeOnOutside);
 }
 
 function addDetail(label, value) {
