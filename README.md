@@ -19,6 +19,16 @@ simultâneas ficam em linhas separadas. A aba CALENDÁRIO continua sendo a
 referência de disponibilidade (livre, reservado ou bloqueado), e cada barra
 abre os detalhes da reserva com um clique.
 
+O portal também oferece uma estrutura mensal de calendário, com semanas
+domingo–sábado sem separação em quadros individuais. As linhas das unidades
+se repetem continuamente abaixo de cada semana. Reservas que atravessam o
+calendário visível são recortadas normalmente nas bordas, continuando até o
+último dia disponível da grade. O período personalizado atualiza o calendário,
+o resumo e a lista de reservas.
+
+No modo mensal, as reservas usam as mesmas cores por origem da lista em
+cronograma e aparecem como barras contínuas com o nome do hóspede e a unidade.
+
 ## Atualizar os dados
 
 O exportador usa apenas a biblioteca padrão do Python e lê diretamente o `.xlsx`:

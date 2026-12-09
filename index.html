@@ -46,6 +46,22 @@
               </label>
               <button class="icon-button" id="next-month" type="button" aria-label="Próximo mês" disabled>›</button>
             </div>
+            <div class="custom-period">
+              <label class="period-toggle">
+                <input id="custom-period-toggle" type="checkbox">
+                <span>Período personalizado</span>
+              </label>
+              <div class="period-dates" id="period-dates">
+                <label class="control">
+                  <span>De</span>
+                  <input id="period-start" type="date" disabled>
+                </label>
+                <label class="control">
+                  <span>Até</span>
+                  <input id="period-end" type="date" disabled>
+                </label>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -80,6 +96,13 @@
                   <p class="eyebrow">DISPONIBILIDADE</p>
                   <h2 id="calendar-title">—</h2>
                 </div>
+                <label class="format-control">
+                  <span>Visualização</span>
+                  <select id="calendar-format">
+                    <option value="timeline">Lista / cronograma</option>
+                    <option value="monthly">Calendário mensal</option>
+                  </select>
+                </label>
                 <div class="legend" aria-label="Legenda">
                   <span><i class="legend-dot reservation"></i>Reserva</span>
                   <span><i class="legend-dot free"></i>Livre</span>

@@ -24,6 +24,11 @@ const elements = {
   monthPicker: document.querySelector("#month-picker"),
   previousMonth: document.querySelector("#previous-month"),
   nextMonth: document.querySelector("#next-month"),
+  customPeriodToggle: document.querySelector("#custom-period-toggle"),
+  periodDates: document.querySelector("#period-dates"),
+  periodStart: document.querySelector("#period-start"),
+  periodEnd: document.querySelector("#period-end"),
+  calendarFormat: document.querySelector("#calendar-format"),
   summaryReservations: document.querySelector("#summary-reservations"),
   summaryOccupied: document.querySelector("#summary-occupied"),
   summaryFree: document.querySelector("#summary-free"),
@@ -48,6 +53,7 @@ const elements = {
 let dataset;
 let selectedDate;
 let activeView = "calendar";
+let activeCalendarFormat = "timeline";
 
 function localDate(isoDate) {
   return new Date(`${isoDate}T12:00:00`);
@@ -80,6 +86,48 @@ function selectedUnit() {
 function selectedMonthParts() {
   const [year, month] = elements.monthPicker.value.split("-").map(Number);
   return { year, month: month - 1 };
+}
+
+function customPeriodIsActive() {
+  return elements.customPeriodToggle.checked
+    && elements.periodStart.value
+    && elements.periodEnd.value
+    && elements.periodStart.value <= elements.periodEnd.value;
+}
+
+function activePeriod() {
+  if (customPeriodIsActive()) {
+    return {
+      start: elements.periodStart.value,
+      end: elements.periodEnd.value,
+    };
+  }
+  const { year, month } = selectedMonthParts();
+  const start = isoDate(new Date(year, month, 1, 12));
+  const end = isoDate(new Date(year, month + 1, 0, 12));
+  return { start, end };
+}
+
+function datesBetween(start, end) {
+  const dates = [];
+  const current = localDate(start);
+  const final = localDate(end);
+  for (; current <= final; current.setDate(current.getDate() + 1)) {
+    dates.push(isoDate(current));
+  }
+  return dates;
+}
+
+function overlapsPeriod(reservation, start, end) {
+  if (!reservation.checkIn || !reservation.checkOut) return false;
+  return reservation.checkIn < endExclusive(end)
+    && reservation.checkOut > start;
+}
+
+function endExclusive(end) {
+  const date = localDate(end);
+  date.setDate(date.getDate() + 1);
+  return isoDate(date);
 }
 
 function isConfirmed(reservation) {
@@ -134,12 +182,12 @@ function calendarStatusLabel(day, unit) {
   return stateLabels[status.state] || stateLabels.unknown;
 }
 
-function reservationsForUnitMonth(unit, year, month) {
+function reservationsForUnitPeriod(unit, start, end) {
   return dataset.reservations
     .filter((reservation) => (
       reservation.unit === unit
       && isConfirmed(reservation)
-      && overlapsMonth(reservation, year, month)
+      && overlapsPeriod(reservation, start, end)
     ))
     .sort((left, right) => (
       left.checkIn.localeCompare(right.checkIn)
@@ -171,13 +219,27 @@ function reservationTone(reservation) {
 }
 
 function renderCalendar() {
-  const { year, month } = selectedMonthParts();
-  elements.calendarTitle.textContent = `${monthNames[month][0].toUpperCase()}${monthNames[month].slice(1)} ${year}`;
+  elements.calendarGrid.className = "timeline-scroll";
+  if (activeCalendarFormat === "monthly") {
+    renderMonthlyCalendar();
+    return;
+  }
+
+  const period = activePeriod();
+  const dates = datesBetween(period.start, period.end);
+  if (customPeriodIsActive()) {
+    elements.calendarTitle.textContent =
+      `${formatDate(period.start, { day: "2-digit", month: "short", year: "numeric" })} – `
+      + formatDate(period.end, { day: "2-digit", month: "short", year: "numeric" });
+  } else {
+    const { year, month } = selectedMonthParts();
+    elements.calendarTitle.textContent =
+      `${monthNames[month][0].toUpperCase()}${monthNames[month].slice(1)} ${year}`;
+  }
   elements.calendarGrid.replaceChildren();
 
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const units = selectedUnit() === "all" ? dataset.units : [selectedUnit()];
-  const gridTemplate = `var(--unit-width) repeat(${daysInMonth}, var(--day-width))`;
+  const gridTemplate = `var(--unit-width) repeat(${dates.length}, var(--day-width))`;
   const header = makeElement("div", "timeline-header");
   header.style.gridTemplateColumns = gridTemplate;
   header.setAttribute("role", "row");
@@ -185,9 +247,8 @@ function renderCalendar() {
   unitHeading.setAttribute("role", "columnheader");
   header.append(unitHeading);
 
-  for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
-    const current = new Date(year, month, dayNumber, 12);
-    const day = isoDate(current);
+  for (const day of dates) {
+    const current = localDate(day);
     const heading = makeElement("button", "timeline-date");
     heading.type = "button";
     heading.setAttribute("role", "columnheader");
@@ -202,7 +263,7 @@ function renderCalendar() {
     if (blockedUnits.length === units.length) heading.classList.add("is-fully-blocked");
     if (day === selectedDate) heading.classList.add("is-selected");
     if (day === isoDate(new Date())) heading.classList.add("is-today");
-    heading.append(makeElement("strong", "", String(dayNumber)));
+    heading.append(makeElement("strong", "", String(current.getDate())));
     heading.append(makeElement("span", "", weekDays[current.getDay()]));
     heading.addEventListener("click", () => selectCalendarDate(day));
     header.append(heading);
@@ -211,7 +272,7 @@ function renderCalendar() {
 
   const body = makeElement("div", "timeline-body");
   for (const unit of units) {
-    const reservations = reservationsForUnitMonth(unit, year, month);
+    const reservations = reservationsForUnitPeriod(unit, period.start, period.end);
     const lanes = reservationLanes(reservations);
     const group = makeElement("div", "timeline-unit-group");
     group.style.gridTemplateColumns = gridTemplate;
@@ -232,15 +293,15 @@ function renderCalendar() {
       const laneRow = makeElement("div", "timeline-lane");
       laneRow.style.gridColumn = "2 / -1";
       laneRow.style.gridRow = String(laneIndex + 1);
-      laneRow.style.gridTemplateColumns = `repeat(${daysInMonth}, var(--day-width))`;
+      laneRow.style.gridTemplateColumns = `repeat(${dates.length}, var(--day-width))`;
       laneRow.setAttribute("role", "row");
 
-      for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
-        const day = isoDate(new Date(year, month, dayNumber, 12));
+      for (let dayIndex = 0; dayIndex < dates.length; dayIndex += 1) {
+        const day = dates[dayIndex];
         const state = displayState(day, unit);
         const cell = makeElement("button", `timeline-cell ${state}`);
         cell.type = "button";
-        cell.style.gridColumn = String(dayNumber);
+        cell.style.gridColumn = String(dayIndex + 1);
         cell.setAttribute("role", "gridcell");
         cell.setAttribute("aria-label", `${unit}, ${formatDate(day, {
           weekday: "long",
@@ -254,16 +315,19 @@ function renderCalendar() {
       }
 
       for (const reservation of lane) {
-        const monthStart = `${year}-${String(month + 1).padStart(2, "0")}-01`;
-        const monthEnd = isoDate(new Date(year, month, daysInMonth, 12));
-        const visibleStart = reservation.checkIn < monthStart ? monthStart : reservation.checkIn;
-        const visibleEnd = reservation.checkOut > monthEnd ? monthEnd : reservation.checkOut;
-        const startDay = Number(visibleStart.slice(8, 10));
-        const endDay = Number(visibleEnd.slice(8, 10));
-        const spanDays = Math.max(1, endDay - startDay + (reservation.checkOut > monthEnd ? 1 : 0));
+        const visibleStart = reservation.checkIn < period.start ? period.start : reservation.checkIn;
+        const visibleEnd = reservation.checkOut > endExclusive(period.end)
+          ? period.end
+          : reservation.checkOut > period.start
+            ? isoDate(new Date(localDate(reservation.checkOut).getTime() - 86400000))
+            : period.end;
+        const startIndex = dates.indexOf(visibleStart);
+        const endIndex = dates.indexOf(visibleEnd);
+        if (startIndex === -1 || endIndex === -1) continue;
+        const spanDays = Math.max(1, endIndex - startIndex + 1);
         const bar = makeElement("button", `timeline-reservation ${reservationTone(reservation)}`);
         bar.type = "button";
-        bar.style.setProperty("--start-day", String(startDay - 1));
+        bar.style.setProperty("--start-day", String(startIndex));
         bar.style.setProperty("--span-days", String(spanDays));
         bar.setAttribute("role", "gridcell");
         bar.setAttribute(
@@ -296,6 +360,212 @@ function renderCalendar() {
     body.append(group);
   }
   elements.calendarGrid.append(body);
+}
+
+function monthKeysInPeriod(start, end) {
+  const keys = [];
+  let current = new Date(localDate(start).getFullYear(), localDate(start).getMonth(), 1, 12);
+  const final = new Date(localDate(end).getFullYear(), localDate(end).getMonth(), 1, 12);
+  while (current <= final) {
+    keys.push(isoDate(current).slice(0, 7));
+    current = new Date(current.getFullYear(), current.getMonth() + 1, 1, 12);
+  }
+  return keys;
+}
+
+function renderMonthlyCalendar() {
+  const period = activePeriod();
+  const units = selectedUnit() === "all" ? dataset.units : [selectedUnit()];
+  elements.calendarGrid.replaceChildren();
+  elements.calendarGrid.className = "monthly-scroll";
+
+  if (customPeriodIsActive()) {
+    elements.calendarTitle.textContent =
+      `${formatDate(period.start, { day: "2-digit", month: "short", year: "numeric" })} – `
+      + formatDate(period.end, { day: "2-digit", month: "short", year: "numeric" });
+  } else {
+    const { year, month } = selectedMonthParts();
+    elements.calendarTitle.textContent =
+      `${monthNames[month][0].toUpperCase()}${monthNames[month].slice(1)} ${year}`;
+  }
+
+  for (const monthKey of monthKeysInPeriod(period.start, period.end)) {
+    const [year, monthNumber] = monthKey.split("-").map(Number);
+    const monthIndex = monthNumber - 1;
+    const first = new Date(year, monthIndex, 1, 12);
+    const gridStart = new Date(year, monthIndex, 1 - first.getDay(), 12);
+    const last = new Date(year, monthIndex + 1, 0, 12);
+    const gridEnd = new Date(year, monthIndex + 1, 6 - last.getDay(), 12);
+    const monthStart = isoDate(first);
+    const monthEnd = isoDate(last);
+    const visibleStart = period.start > monthStart ? period.start : monthStart;
+    const visibleEnd = period.end < monthEnd ? period.end : monthEnd;
+    const calendarGridStart = isoDate(gridStart);
+    const calendarGridEnd = isoDate(gridEnd);
+
+    const monthSection = makeElement("section", "calendar-month-section");
+    monthSection.append(makeElement(
+      "h3",
+      "monthly-calendar-title",
+      `${monthNames[monthIndex][0].toUpperCase()}${monthNames[monthIndex].slice(1)} ${year}`,
+    ));
+
+    const table = makeElement("div", "calendar-month-table");
+    const headerRow = makeElement("div", "calendar-header-row");
+    headerRow.append(makeElement("div", "calendar-unit-header", "UNIDADE"));
+    for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+      const heading = makeElement("div", "calendar-weekday");
+      heading.append(makeElement("span", "", weekDays[dayIndex]));
+      headerRow.append(heading);
+    }
+    table.append(headerRow);
+
+    for (const weekStart = new Date(gridStart); weekStart <= gridEnd; weekStart.setDate(weekStart.getDate() + 7)) {
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6);
+      if (isoDate(weekEnd) < calendarGridStart || isoDate(weekStart) > calendarGridEnd) continue;
+
+      const dateRow = makeElement("div", "calendar-date-row");
+      dateRow.append(makeElement("span", "calendar-date-row-label", "SEMANA"));
+
+      for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+        const dayDate = new Date(weekStart);
+        dayDate.setDate(weekStart.getDate() + dayIndex);
+        const day = isoDate(dayDate);
+        const inMonth = day >= monthStart && day <= monthEnd;
+        const inPeriod = day >= visibleStart && day <= visibleEnd;
+        const dateCell = makeElement("button", "calendar-date");
+        dateCell.type = "button";
+        if (!inMonth) dateCell.classList.add("is-outside-month");
+        if (!inPeriod) dateCell.classList.add("is-outside-period");
+        if (day === selectedDate) dateCell.classList.add("is-selected");
+        if (day === isoDate(new Date())) dateCell.classList.add("is-today");
+        dateCell.append(makeElement("strong", "", String(dayDate.getDate())));
+        if (inPeriod) dateCell.addEventListener("click", () => selectCalendarDate(day));
+        dateRow.append(dateCell);
+      }
+      table.append(dateRow);
+
+      for (const unit of units) {
+        const segmentStart = isoDate(weekStart) > visibleStart
+          ? isoDate(weekStart)
+          : visibleStart;
+        const segmentEnd = isoDate(weekEnd) < visibleEnd
+          ? isoDate(weekEnd)
+          : visibleEnd;
+        const visibleWeekStart = isoDate(weekStart) > calendarGridStart
+          ? isoDate(weekStart)
+          : calendarGridStart;
+        const visibleWeekEnd = isoDate(weekEnd) < calendarGridEnd
+          ? isoDate(weekEnd)
+          : calendarGridEnd;
+        const reservations = reservationsForUnitPeriod(
+          unit,
+          visibleWeekStart,
+          visibleWeekEnd,
+        );
+
+        const laneEnds = [];
+        const laneAssignments = [];
+        for (const reservation of reservations) {
+          let lane = laneEnds.findIndex((laneEnd) => laneEnd <= reservation.checkIn);
+          if (lane === -1) {
+            lane = laneEnds.length;
+            laneEnds.push("");
+          }
+          laneEnds[lane] = reservation.checkOut;
+          laneAssignments.push({ reservation, lane });
+        }
+        const laneCount = Math.max(1, laneEnds.length);
+        const laneHeight = laneCount > 1 ? 36 : 32;
+
+        const row = makeElement("div", "calendar-unit-row");
+        row.style.gridTemplateRows = `repeat(${laneCount}, ${laneHeight}px)`;
+        const code = makeElement("strong", "calendar-unit-code", unit);
+        code.style.gridRow = `1 / span ${laneCount}`;
+        row.append(code);
+
+        for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+          const dayDate = new Date(weekStart);
+          dayDate.setDate(weekStart.getDate() + dayIndex);
+          const day = isoDate(dayDate);
+          const inMonth = day >= monthStart && day <= monthEnd;
+          const inPeriod = day >= visibleStart && day <= visibleEnd;
+          const state = !inMonth
+            ? "outside-month"
+            : !inPeriod
+              ? "outside-period"
+              : displayState(day, unit);
+          const cell = makeElement("button", `calendar-unit-cell status-${state}`);
+          cell.type = "button";
+          cell.style.gridColumn = String(dayIndex + 2);
+          cell.style.gridRow = `1 / span ${laneCount}`;
+          if (day === selectedDate) cell.classList.add("is-selected");
+          if (inMonth && inPeriod) {
+            cell.setAttribute("aria-label", `${unit}, ${formatDate(day)}: ${calendarStatusLabel(day, unit)}`);
+            cell.addEventListener("click", () => selectCalendarDate(day));
+          }
+          row.append(cell);
+        }
+
+        for (const { reservation, lane } of laneAssignments) {
+          const visibleStart = reservation.checkIn > visibleWeekStart
+            ? reservation.checkIn
+            : visibleWeekStart;
+          const visibleEnd = reservation.checkOut > endExclusive(visibleWeekEnd)
+            ? visibleWeekEnd
+            : isoDate(new Date(localDate(reservation.checkOut).getTime() - 86400000));
+          if (visibleEnd < visibleWeekStart) continue;
+
+          const firstIndex = Math.max(
+            0,
+            Math.floor((localDate(visibleStart) - weekStart) / 86400000),
+          );
+          const lastIndex = Math.min(
+            6,
+            Math.floor((localDate(visibleEnd) - weekStart) / 86400000),
+          );
+          if (lastIndex < firstIndex) continue;
+
+          const bar = makeElement(
+            "button",
+            `monthly-reservation ${reservationTone(reservation)}`,
+          );
+          bar.type = "button";
+          bar.style.gridColumn = `${firstIndex + 2} / span ${lastIndex - firstIndex + 1}`;
+          bar.style.gridRow = String(lane + 1);
+          bar.setAttribute(
+            "aria-label",
+            `${reservation.guest || "Hóspede sem nome"}, ${unit}, `
+              + `${formatDate(reservation.checkIn)} a ${formatDate(reservation.checkOut)}, `
+              + `${formatCurrency(reservation.net ?? reservation.price)}`,
+          );
+          bar.append(makeElement(
+            "strong",
+            "monthly-reservation-name",
+            reservation.guest || "Hóspede sem nome",
+          ));
+          bar.append(makeElement(
+            "span",
+            "monthly-reservation-meta",
+            `${formatDate(reservation.checkIn, { day: "2-digit", month: "short" })} – `
+              + `${formatDate(reservation.checkOut, { day: "2-digit", month: "short" })} · `
+              + formatCurrency(reservation.net ?? reservation.price),
+          ));
+          bar.addEventListener("click", (event) => {
+            event.stopPropagation();
+            openReservation(reservation);
+          });
+          row.append(bar);
+        }
+
+        table.append(row);
+      }
+    }
+
+    monthSection.append(table);
+    elements.calendarGrid.append(monthSection);
+  }
 }
 
 function selectCalendarDate(day) {
@@ -368,19 +638,19 @@ function renderSelectedDate() {
 }
 
 function renderSummary() {
-  const { year, month } = selectedMonthParts();
+  const period = activePeriod();
   const unit = selectedUnit();
   const unitReservations = dataset.reservations.filter((reservation) => (
     (unit === "all" || reservation.unit === unit)
     && isConfirmed(reservation)
-    && overlapsMonth(reservation, year, month)
+    && overlapsPeriod(reservation, period.start, period.end)
   ));
   let occupied = 0;
   let free = 0;
 
-  for (const [day, unitData] of Object.entries(dataset.calendar)) {
-    const date = localDate(day);
-    if (date.getFullYear() !== year || date.getMonth() !== month) continue;
+  for (const day of datesBetween(period.start, period.end)) {
+    const unitData = dataset.calendar[day];
+    if (!unitData) continue;
     const units = unit === "all" ? dataset.units : [unit];
     for (const code of units) {
       const hasBooking = reservationsForDate(day, code).length > 0;
@@ -395,13 +665,13 @@ function renderSummary() {
 }
 
 function renderReservations() {
-  const { year, month } = selectedMonthParts();
+  const period = activePeriod();
   const unit = selectedUnit();
   const query = elements.reservationSearch.value.trim().toLocaleLowerCase("pt-BR");
   const reservations = dataset.reservations
     .filter((reservation) => (
       (unit === "all" || reservation.unit === unit)
-      && overlapsMonth(reservation, year, month)
+      && overlapsPeriod(reservation, period.start, period.end)
       && [
         reservation.guest,
         reservation.unit,
@@ -543,6 +813,10 @@ async function initialize() {
     elements.nextMonth.disabled = false;
 
     const { year, month } = selectedMonthParts();
+    const monthStart = isoDate(new Date(year, month, 1, 12));
+    const monthEnd = isoDate(new Date(year, month + 1, 0, 12));
+    elements.periodStart.value = monthStart;
+    elements.periodEnd.value = monthEnd;
     const today = new Date();
     selectedDate = today.getFullYear() === year && today.getMonth() === month
       ? isoDate(today)
@@ -563,6 +837,42 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.calendarFormat.addEventListener("change", () => {
+  activeCalendarFormat = elements.calendarFormat.value;
+  renderAll();
+});
+elements.customPeriodToggle.addEventListener("change", () => {
+  const active = elements.customPeriodToggle.checked;
+  elements.periodStart.disabled = !active;
+  elements.periodEnd.disabled = !active;
+  elements.periodDates.classList.toggle("is-active", active);
+  elements.monthPicker.disabled = active;
+  elements.previousMonth.disabled = active;
+  elements.nextMonth.disabled = active;
+  if (active && (!elements.periodStart.value || !elements.periodEnd.value)) {
+    const period = activePeriod();
+    elements.periodStart.value = period.start;
+    elements.periodEnd.value = period.end;
+  }
+  if (active && elements.periodStart.value <= elements.periodEnd.value) {
+    selectedDate = elements.periodStart.value;
+  }
+  renderAll();
+});
+elements.periodStart.addEventListener("change", () => {
+  if (elements.periodStart.value > elements.periodEnd.value) {
+    elements.periodEnd.value = elements.periodStart.value;
+  }
+  selectedDate = elements.periodStart.value;
+  renderAll();
+});
+elements.periodEnd.addEventListener("change", () => {
+  if (elements.periodEnd.value < elements.periodStart.value) {
+    elements.periodStart.value = elements.periodEnd.value;
+  }
+  selectedDate = elements.periodStart.value;
+  renderAll();
+});
 document.querySelector("#close-dialog").addEventListener("click", () => elements.dialog.close());
 for (const button of document.querySelectorAll(".tab-button")) {
   button.addEventListener("click", () => setActiveView(button.dataset.view));
