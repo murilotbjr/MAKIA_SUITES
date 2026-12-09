@@ -190,6 +190,7 @@ const visibleReservationColumns = new Set(
 );
 const reservationColumnFilters = Object.create(null);
 const reservationColumnFilterValues = Object.create(null);
+const reservationColumnDateRanges = Object.create(null);
 
 function makeElement(tag, className, content) {
   const node = document.createElement(tag);
@@ -751,6 +752,14 @@ function renderReservations() {
       && overlapsPeriod(reservation, period.start, period.end)
       && Object.values(reservation).join(" ").toLocaleLowerCase("pt-BR").includes(query)
       && visibleColumns.every((column) => {
+        if (column.type === "date" && reservationColumnDateRanges[column.key]) {
+          const range = reservationColumnDateRanges[column.key];
+          const value = reservation[column.key];
+          if (!value) return false;
+          if (range.start && value < range.start) return false;
+          if (range.end && value > range.end) return false;
+          return true;
+        }
         const selectedValues = reservationColumnFilterValues[column.key];
         if (!selectedValues || selectedValues.size === 0) return true;
         return selectedValues.has(reservationColumnText(reservation, column));
@@ -771,9 +780,11 @@ function renderReservations() {
     const filterButton = makeElement(
       "button",
       "excel-filter-button",
-      reservationColumnFilterValues[column.key]?.size
-        ? `${reservationColumnFilterValues[column.key].size} selecionado(s)`
-        : "⌄",
+      column.type === "date" && reservationColumnDateRanges[column.key]
+        ? "Intervalo"
+        : reservationColumnFilterValues[column.key]?.size
+          ? `${reservationColumnFilterValues[column.key].size} selecionado(s)`
+          : "⌄",
     );
     filterButton.type = "button";
     filterButton.title = `Filtrar ${column.label}`;
@@ -827,9 +838,124 @@ function reservationColumnText(reservation, column) {
   return value === null || value === undefined || value === "" ? "—" : String(value);
 }
 
+function openExcelDateFilter(column) {
+  const popover = makeElement("div", "excel-filter-popover excel-date-filter");
+  popover.setAttribute("role", "dialog");
+  popover.setAttribute("aria-label", `Filtrar ${column.label}`);
+
+  const heading = makeElement("div", "excel-filter-heading");
+  heading.append(makeElement("strong", "", column.label));
+  const closeButton = makeElement("button", "excel-filter-close", "×");
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Fechar filtro");
+  closeButton.addEventListener("click", () => popover.remove());
+  heading.append(closeButton);
+  popover.append(heading);
+
+  const period = activePeriod();
+  const unit = selectedUnit();
+  const sourceReservations = dataset.reservations.filter((reservation) => (
+    (unit === "all" || reservation.unit === unit)
+    && overlapsPeriod(reservation, period.start, period.end)
+  ));
+  const values = sourceReservations
+    .map((reservation) => reservation[column.key])
+    .filter((value) => Boolean(value))
+    .sort();
+  const minDate = values[0] || period.start;
+  const maxDate = values.at(-1) || period.end;
+  const currentRange = reservationColumnDateRanges[column.key];
+
+  const fields = makeElement("div", "excel-date-fields");
+  const startField = makeElement("label", "excel-date-field");
+  startField.append(makeElement("span", "", "De"));
+  const startInput = makeElement("input", "");
+  startInput.type = "date";
+  startInput.min = minDate;
+  startInput.max = maxDate;
+  startInput.value = currentRange?.start || "";
+  startField.append(startInput);
+
+  const endField = makeElement("label", "excel-date-field");
+  endField.append(makeElement("span", "", "Até"));
+  const endInput = makeElement("input", "");
+  endInput.type = "date";
+  endInput.min = minDate;
+  endInput.max = maxDate;
+  endInput.value = currentRange?.end || "";
+  endField.append(endInput);
+  fields.append(startField, endField);
+  popover.append(fields);
+
+  startInput.addEventListener("change", () => {
+    if (startInput.value && endInput.value && startInput.value > endInput.value) {
+      endInput.value = startInput.value;
+    }
+  });
+  endInput.addEventListener("change", () => {
+    if (startInput.value && endInput.value && endInput.value < startInput.value) {
+      startInput.value = endInput.value;
+    }
+  });
+
+  const actions = makeElement("div", "excel-filter-actions");
+  const clear = makeElement("button", "", "Limpar");
+  const apply = makeElement("button", "", "Aplicar");
+  clear.type = "button";
+  apply.type = "button";
+  actions.append(clear, apply);
+  popover.append(actions);
+
+  clear.addEventListener("click", () => {
+    startInput.value = "";
+    endInput.value = "";
+  });
+  apply.addEventListener("click", () => {
+    if (!startInput.value && !endInput.value) {
+      reservationColumnDateRanges[column.key] = null;
+    } else {
+      reservationColumnDateRanges[column.key] = {
+        start: startInput.value,
+        end: endInput.value,
+      };
+    }
+    popover.remove();
+    renderReservations();
+  });
+
+  document.body.append(popover);
+  positionExcelFilterPopover(popover);
+  startInput.focus();
+
+  const closeOnOutside = (event) => {
+    if (!popover.contains(event.target)) {
+      popover.remove();
+      document.removeEventListener("click", closeOnOutside);
+    }
+  };
+  document.addEventListener("click", closeOnOutside);
+}
+
+function positionExcelFilterPopover(popover) {
+  const buttonRect = document.activeElement?.getBoundingClientRect();
+  if (buttonRect) {
+    const left = Math.min(
+      window.innerWidth - 280,
+      Math.max(12, buttonRect.left),
+    );
+    popover.style.left = `${left}px`;
+    popover.style.top = `${Math.min(window.innerHeight - 220, buttonRect.bottom + 6)}px`;
+  }
+}
+
 function openExcelColumnFilter(column) {
   const existing = document.querySelector(".excel-filter-popover");
   if (existing) existing.remove();
+
+  if (column.type === "date") {
+    openExcelDateFilter(column);
+    return;
+  }
 
   const period = activePeriod();
   const unit = selectedUnit();
@@ -894,7 +1020,7 @@ function openExcelColumnFilter(column) {
     renderOptions();
   });
   clearAll.addEventListener("click", () => {
-    for (const value of allValues) selectedValues.add(value);
+    selectedValues.clear();
     renderOptions();
   });
 
@@ -912,15 +1038,7 @@ function openExcelColumnFilter(column) {
   popover.append(apply);
 
   document.body.append(popover);
-  const buttonRect = document.activeElement?.getBoundingClientRect();
-  if (buttonRect) {
-    const left = Math.min(
-      window.innerWidth - 280,
-      Math.max(12, buttonRect.left),
-    );
-    popover.style.left = `${left}px`;
-    popover.style.top = `${Math.min(window.innerHeight - 420, buttonRect.bottom + 6)}px`;
-  }
+  positionExcelFilterPopover(popover);
   renderOptions();
   search.focus();
 

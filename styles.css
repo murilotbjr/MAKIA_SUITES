@@ -1516,6 +1516,44 @@ h1 {
   accent-color: var(--green);
 }
 
+.excel-date-filter {
+  max-height: none;
+}
+
+.excel-date-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 10px 10px;
+}
+
+.excel-date-field {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.excel-date-field input {
+  width: 100%;
+  height: 36px;
+  min-width: 0;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Nunito", Aptos, "Trebuchet MS", Verdana, sans-serif;
+  font-size: 11px;
+  outline: none;
+}
+
+.excel-date-field input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px rgb(21 139 128 / 10%);
+}
+
 .excel-filter-apply {
   width: calc(100% - 20px);
   height: 34px;

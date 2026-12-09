@@ -31,6 +31,10 @@ ou ocultados pelo botão Colunas. Cada coluna visível possui seu próprio filtr
 de texto. O padrão mantém Hóspede, unidade, check-in, check-out, hóspedes,
 status, origem, líquido, preço e comissão.
 
+Nas colunas Check-in e Check-out, o filtro abre campos de calendário com
+intervalo entre duas datas. Nas demais colunas, o filtro usa a pesquisa por
+valores distintos semelhante ao Excel.
+
 No modo mensal, as reservas usam as mesmas cores por origem da lista em
 cronograma e aparecem como barras contínuas com o nome do hóspede e a unidade.
 
