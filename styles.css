@@ -834,6 +834,18 @@ h1 {
   background: var(--paper);
 }
 
+.calendar-month-table .calendar-date-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.calendar-month-table .calendar-unit-row {
+  border-bottom: 0;
+}
+
+.calendar-month-table .calendar-unit-row:nth-last-child(1) {
+  border-bottom: 0;
+}
+
 .calendar-header-row,
 .calendar-date-row,
 .calendar-unit-row {
@@ -852,7 +864,6 @@ h1 {
 .calendar-date,
 .calendar-unit-cell {
   border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 
 .calendar-weekday {
@@ -917,7 +928,7 @@ h1 {
 .calendar-unit-row {
   position: relative;
   min-height: 44px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 
 .calendar-unit-row:last-child {
