@@ -838,7 +838,7 @@ h1 {
 .calendar-date-row,
 .calendar-unit-row {
   display: grid;
-  grid-template-columns: 112px repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   width: 100%;
 }
 
@@ -849,24 +849,10 @@ h1 {
 }
 
 .calendar-unit-header,
-.calendar-date-row-label,
 .calendar-date,
-.calendar-unit-code,
 .calendar-unit-cell {
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-}
-
-.calendar-unit-header {
-  display: flex;
-  height: 38px;
-  align-items: center;
-  padding: 0 12px;
-  background: #edf5f1;
-  color: var(--green-dark);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
 }
 
 .calendar-weekday {
@@ -893,13 +879,7 @@ h1 {
 }
 
 .calendar-date-row-label {
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  color: var(--muted);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  display: none;
 }
 
 .calendar-date {
@@ -936,7 +916,7 @@ h1 {
 
 .calendar-unit-row {
   position: relative;
-  min-height: 32px;
+  min-height: 44px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -944,20 +924,9 @@ h1 {
   border-bottom: 0;
 }
 
-.calendar-unit-code {
-  display: flex;
-  grid-column: 1;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
-  background: #edf5f1;
-  color: var(--green-dark);
-  font-size: 10px;
-}
-
 .calendar-unit-cell {
   min-width: 0;
-  height: 32px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-right: 1px solid var(--line);
@@ -1165,12 +1134,12 @@ h1 {
   z-index: 3;
   display: flex;
   align-self: center;
-  height: 28px;
-  margin: 6px 2px;
+  height: 34px;
+  margin: 5px 3px;
   flex-direction: column;
   justify-content: center;
   overflow: hidden;
-  padding: 1px 6px;
+  padding: 2px 54px 2px 7px;
   border: 1px solid rgb(255 255 255 / 75%);
   border-radius: 4px;
   background: #20a98e;
@@ -1201,7 +1170,8 @@ h1 {
 }
 
 .monthly-reservation-name,
-.monthly-reservation-meta {
+.monthly-reservation-meta,
+.monthly-reservation-unit {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1217,6 +1187,15 @@ h1 {
   display: block;
   font-size: 7px;
   opacity: 0.88;
+}
+
+.monthly-reservation-unit {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
 }
 
 .day-panel {

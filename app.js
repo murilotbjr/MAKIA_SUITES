@@ -440,20 +440,17 @@ function monthKeysInPeriod(start, end) {
 
 function renderMonthlyCalendar() {
   const period = activePeriod();
-  const units = selectedUnit() === "all" ? dataset.units : [selectedUnit()];
+  const units = ["306A", "103C", "109C", "215D"];
   elements.calendarGrid.replaceChildren();
   elements.calendarGrid.className = "monthly-scroll";
-
   if (customPeriodIsActive()) {
     elements.calendarTitle.textContent =
-      `${formatDate(period.start, { day: "2-digit", month: "short", year: "numeric" })} – `
-      + formatDate(period.end, { day: "2-digit", month: "short", year: "numeric" });
+      `${formatDate(period.start)} – ${formatDate(period.end)}`;
   } else {
     const { year, month } = selectedMonthParts();
     elements.calendarTitle.textContent =
       `${monthNames[month][0].toUpperCase()}${monthNames[month].slice(1)} ${year}`;
   }
-
   for (const monthKey of monthKeysInPeriod(period.start, period.end)) {
     const [year, monthNumber] = monthKey.split("-").map(Number);
     const monthIndex = monthNumber - 1;
@@ -463,10 +460,6 @@ function renderMonthlyCalendar() {
     const gridEnd = new Date(year, monthIndex + 1, 6 - last.getDay(), 12);
     const monthStart = isoDate(first);
     const monthEnd = isoDate(last);
-    const visibleStart = period.start > monthStart ? period.start : monthStart;
-    const visibleEnd = period.end < monthEnd ? period.end : monthEnd;
-    const calendarGridStart = isoDate(gridStart);
-    const calendarGridEnd = isoDate(gridEnd);
 
     const monthSection = makeElement("section", "calendar-month-section");
     monthSection.append(makeElement(
@@ -477,7 +470,6 @@ function renderMonthlyCalendar() {
 
     const table = makeElement("div", "calendar-month-table");
     const headerRow = makeElement("div", "calendar-header-row");
-    headerRow.append(makeElement("div", "calendar-unit-header", "UNIDADE"));
     for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
       const heading = makeElement("div", "calendar-weekday");
       heading.append(makeElement("span", "", weekDays[dayIndex]));
@@ -488,17 +480,14 @@ function renderMonthlyCalendar() {
     for (const weekStart = new Date(gridStart); weekStart <= gridEnd; weekStart.setDate(weekStart.getDate() + 7)) {
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6);
-      if (isoDate(weekEnd) < calendarGridStart || isoDate(weekStart) > calendarGridEnd) continue;
 
       const dateRow = makeElement("div", "calendar-date-row");
-      dateRow.append(makeElement("span", "calendar-date-row-label", "SEMANA"));
-
       for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
         const dayDate = new Date(weekStart);
         dayDate.setDate(weekStart.getDate() + dayIndex);
         const day = isoDate(dayDate);
         const inMonth = day >= monthStart && day <= monthEnd;
-        const inPeriod = day >= visibleStart && day <= visibleEnd;
+        const inPeriod = day >= period.start && day <= period.end;
         const dateCell = makeElement("button", "calendar-date");
         dateCell.type = "button";
         if (!inMonth) dateCell.classList.add("is-outside-month");
@@ -512,24 +501,11 @@ function renderMonthlyCalendar() {
       table.append(dateRow);
 
       for (const unit of units) {
-        const segmentStart = isoDate(weekStart) > visibleStart
-          ? isoDate(weekStart)
-          : visibleStart;
-        const segmentEnd = isoDate(weekEnd) < visibleEnd
-          ? isoDate(weekEnd)
-          : visibleEnd;
-        const visibleWeekStart = isoDate(weekStart) > calendarGridStart
-          ? isoDate(weekStart)
-          : calendarGridStart;
-        const visibleWeekEnd = isoDate(weekEnd) < calendarGridEnd
-          ? isoDate(weekEnd)
-          : calendarGridEnd;
         const reservations = reservationsForUnitPeriod(
           unit,
-          visibleWeekStart,
-          visibleWeekEnd,
+          isoDate(weekStart),
+          isoDate(weekEnd),
         );
-
         const laneEnds = [];
         const laneAssignments = [];
         for (const reservation of reservations) {
@@ -542,20 +518,16 @@ function renderMonthlyCalendar() {
           laneAssignments.push({ reservation, lane });
         }
         const laneCount = Math.max(1, laneEnds.length);
-        const laneHeight = laneCount > 1 ? 36 : 32;
 
         const row = makeElement("div", "calendar-unit-row");
-        row.style.gridTemplateRows = `repeat(${laneCount}, ${laneHeight}px)`;
-        const code = makeElement("strong", "calendar-unit-code", unit);
-        code.style.gridRow = `1 / span ${laneCount}`;
-        row.append(code);
+        row.style.gridTemplateRows = `repeat(${laneCount}, 44px)`;
 
         for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
           const dayDate = new Date(weekStart);
           dayDate.setDate(weekStart.getDate() + dayIndex);
           const day = isoDate(dayDate);
           const inMonth = day >= monthStart && day <= monthEnd;
-          const inPeriod = day >= visibleStart && day <= visibleEnd;
+          const inPeriod = day >= period.start && day <= period.end;
           const state = !inMonth
             ? "outside-month"
             : !inPeriod
@@ -563,24 +535,24 @@ function renderMonthlyCalendar() {
               : displayState(day, unit);
           const cell = makeElement("button", `calendar-unit-cell status-${state}`);
           cell.type = "button";
-          cell.style.gridColumn = String(dayIndex + 2);
-          cell.style.gridRow = `1 / span ${laneCount}`;
+          cell.style.gridColumn = String(dayIndex + 1);
+          cell.style.gridRow = "1";
           if (day === selectedDate) cell.classList.add("is-selected");
-          if (inMonth && inPeriod) {
-            cell.setAttribute("aria-label", `${unit}, ${formatDate(day)}: ${calendarStatusLabel(day, unit)}`);
-            cell.addEventListener("click", () => selectCalendarDate(day));
-          }
+          cell.setAttribute("aria-label", `${unit}, ${formatDate(day)}: ${calendarStatusLabel(day, unit)}`);
+          if (inMonth && inPeriod) cell.addEventListener("click", () => selectCalendarDate(day));
           row.append(cell);
         }
 
         for (const { reservation, lane } of laneAssignments) {
-          const visibleStart = reservation.checkIn > visibleWeekStart
+          const weekStartIso = isoDate(weekStart);
+          const weekEndIso = isoDate(weekEnd);
+          const visibleStart = reservation.checkIn > weekStartIso
             ? reservation.checkIn
-            : visibleWeekStart;
-          const visibleEnd = reservation.checkOut > endExclusive(visibleWeekEnd)
-            ? visibleWeekEnd
+            : weekStartIso;
+          const visibleEnd = reservation.checkOut > endExclusive(weekEndIso)
+            ? weekEndIso
             : isoDate(new Date(localDate(reservation.checkOut).getTime() - 86400000));
-          if (visibleEnd < visibleWeekStart) continue;
+          if (visibleEnd < weekStartIso) continue;
 
           const firstIndex = Math.max(
             0,
@@ -597,7 +569,7 @@ function renderMonthlyCalendar() {
             `monthly-reservation ${reservationTone(reservation)}`,
           );
           bar.type = "button";
-          bar.style.gridColumn = `${firstIndex + 2} / span ${lastIndex - firstIndex + 1}`;
+          bar.style.gridColumn = `${firstIndex + 1} / span ${lastIndex - firstIndex + 1}`;
           bar.style.gridRow = String(lane + 1);
           bar.setAttribute(
             "aria-label",
@@ -609,6 +581,11 @@ function renderMonthlyCalendar() {
             "strong",
             "monthly-reservation-name",
             reservation.guest || "Hóspede sem nome",
+          ));
+          bar.append(makeElement(
+            "span",
+            "monthly-reservation-unit",
+            unit,
           ));
           bar.append(makeElement(
             "span",
