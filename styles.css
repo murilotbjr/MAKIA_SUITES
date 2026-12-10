@@ -1319,6 +1319,26 @@ h1 {
   padding: 0 12px;
 }
 
+.period-filter-control {
+  display: grid;
+  gap: 5px;
+  min-width: 178px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.period-filter-control select {
+  height: 40px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+
 .column-selector-button {
   min-height: 40px;
   padding: 0 12px;
@@ -1711,6 +1731,115 @@ tbody tr:hover {
   text-decoration: underline;
 }
 
+.table-edit-button {
+  float: right;
+  width: 26px;
+  height: 26px;
+  margin-left: 8px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--green-dark);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.table-edit-button:hover {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.reservation-edit-dialog {
+  width: min(760px, calc(100% - 28px));
+}
+
+.edit-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.edit-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.edit-field input,
+.edit-field select,
+.edit-field textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Nunito", Aptos, "Trebuchet MS", Verdana, sans-serif;
+  font-size: 12px;
+  outline: none;
+}
+
+.edit-field input,
+.edit-field select {
+  height: 38px;
+  padding: 0 9px;
+}
+
+.edit-field textarea {
+  min-height: 68px;
+  padding: 8px 9px;
+  resize: vertical;
+}
+
+.edit-field input:focus,
+.edit-field select:focus,
+.edit-field textarea:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px rgb(21 139 128 / 10%);
+}
+
+.edit-field input.is-calculated {
+  background: #f1f3f1;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.secondary-button,
+.primary-button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.secondary-button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+}
+
+.primary-button {
+  border: 0;
+  background: var(--green);
+  color: #fff;
+}
+
 .numeric {
   text-align: right;
 }
@@ -1837,6 +1966,20 @@ tbody tr:hover {
 
 [hidden] {
   display: none !important;
+}
+
+@media (max-width: 560px) {
+  .edit-field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .period-filter-control {
+    min-width: 150px;
+  }
+
+  .table-edit-button {
+    margin-left: 4px;
+  }
 }
 
 @media (max-width: 1000px) {

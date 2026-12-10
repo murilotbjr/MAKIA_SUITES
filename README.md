@@ -32,6 +32,13 @@ ou ocultados pelo botão Colunas. Cada coluna visível possui seu próprio filtr
 de texto. O padrão mantém Hóspede, unidade, check-in, check-out, hóspedes,
 status, origem, líquido, preço e comissão.
 
+Na aba Reservas, o seletor Exibir permite mostrar todo o conteúdo ou limitar
+à seleção de mês/período atual. O lápis ao lado do Hóspede Principal abre todos
+os campos editáveis da reserva, inclusive campos ocultos. Campos derivados de
+outras colunas permanecem somente leitura e são recalculados. Como o portal é
+estático, as alterações são preservadas no navegador por meio do armazenamento
+local e não são enviadas de volta à planilha original.
+
 Nos filtros da tabela, o funil fica dentro do próprio cabeçalho da coluna.
 Nas colunas de datas, o menu permite navegar por ano, mês e dia. Nas demais
 colunas, o filtro usa uma lista pesquisável de valores distintos.

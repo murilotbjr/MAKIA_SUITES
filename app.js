@@ -37,6 +37,7 @@ const elements = {
   selectedDateTitle: document.querySelector("#selected-date-title"),
   selectedDateContent: document.querySelector("#selected-date-content"),
   reservationSearch: document.querySelector("#reservation-search"),
+  reservationPeriodMode: document.querySelector("#reservation-period-mode"),
   reservationCount: document.querySelector("#reservation-count"),
   reservationRows: document.querySelector("#reservation-rows"),
   reservationHeader: document.querySelector("#reservation-header"),
@@ -52,6 +53,10 @@ const elements = {
   dialogDetails: document.querySelector("#dialog-details"),
   dialogNotesWrap: document.querySelector("#dialog-notes-wrap"),
   dialogNotes: document.querySelector("#dialog-notes"),
+  editDialog: document.querySelector("#reservation-edit-dialog"),
+  editDialogTitle: document.querySelector("#edit-dialog-title"),
+  editForm: document.querySelector("#reservation-edit-form"),
+  editFields: document.querySelector("#reservation-edit-fields"),
 };
 
 let dataset;
@@ -199,6 +204,21 @@ const reservationColumnFilters = Object.create(null);
 const reservationColumnFilterValues = Object.create(null);
 const reservationColumnDateRanges = Object.create(null);
 const reservationColumnDateSelections = Object.create(null);
+const reservationEditStorageKey = "makia-suites-reservation-overrides";
+let editingReservationId = null;
+
+const calculatedReservationFields = new Set([
+  "nights",
+  "net",
+  "month",
+  "support",
+  "expectedPayment",
+  "date",
+  "check",
+  "distribution",
+  "checkText",
+  "paymentStatus",
+]);
 
 function makeElement(tag, className, content) {
   const node = document.createElement(tag);
@@ -741,6 +761,7 @@ function renderSummary() {
 function renderReservations() {
   const period = activePeriod();
   const unit = selectedUnit();
+  const showAll = elements.reservationPeriodMode?.value === "all";
   const query = elements.reservationSearch.value.trim().toLocaleLowerCase("pt-BR");
   const visibleColumns = reservationColumns.filter((column) => (
     visibleReservationColumns.has(column.key)
@@ -748,7 +769,7 @@ function renderReservations() {
   const reservations = dataset.reservations
     .filter((reservation) => (
       (unit === "all" || reservation.unit === unit)
-      && overlapsPeriod(reservation, period.start, period.end)
+      && (showAll || overlapsPeriod(reservation, period.start, period.end))
       && Object.values(reservation).join(" ").toLocaleLowerCase("pt-BR").includes(query)
       && visibleColumns.every((column) => {
         if (column.type === "date" && reservationColumnDateSelections[column.key]) {
@@ -808,6 +829,15 @@ function renderReservations() {
         guestButton.type = "button";
         guestButton.addEventListener("click", () => openReservation(reservation));
         cell.append(guestButton);
+        const editButton = makeElement("button", "table-edit-button", "✎");
+        editButton.type = "button";
+        editButton.title = "Editar todos os campos da reserva";
+        editButton.setAttribute("aria-label", `Editar reserva de ${reservation.guest || "hóspede sem nome"}`);
+        editButton.addEventListener("click", (event) => {
+          event.stopPropagation();
+          openReservationEditor(reservation);
+        });
+        cell.append(editButton);
       } else {
         cell.textContent = reservationColumnText(reservation, column);
       }
@@ -828,6 +858,104 @@ function reservationColumnText(reservation, column) {
   if (column.type === "status") return statusLabels[value] || value || "Sem status";
   if (column.type === "number") return value === null || value === undefined || value === "" ? "—" : String(value);
   return value === null || value === undefined || value === "" ? "—" : String(value);
+}
+
+function openReservationEditor(reservation) {
+  editingReservationId = reservation.id;
+  elements.editDialogTitle.textContent = reservation.guest || "Editar reserva";
+  elements.editFields.replaceChildren();
+
+  for (const column of reservationColumns) {
+    if (column.key === "guests") continue;
+    const field = makeElement("label", "edit-field");
+    field.append(makeElement("span", "", column.label));
+    const isCalculated = calculatedReservationFields.has(column.key);
+    let input;
+
+    if (isCalculated) {
+      input = makeElement("input", "");
+      input.type = "text";
+      input.readOnly = true;
+    } else if (column.type === "date") {
+      input = makeElement("input", "");
+      input.type = "date";
+    } else if (column.type === "number" || column.type === "currency") {
+      input = makeElement("input", "");
+      input.type = "number";
+      input.step = column.type === "currency" ? "0.01" : "1";
+    } else if (column.key === "status" || column.key === "paymentStatus") {
+      input = makeElement("select", "");
+      const statusOptions = column.key === "status"
+        ? ["OK", "CANCELADA", "CANCELADO", "REPASSADA"]
+        : ["RECEBIDO", "PENDENTE", "-"];
+      for (const optionValue of statusOptions) {
+        input.append(new Option(statusLabels[optionValue] || optionValue, optionValue));
+      }
+    } else if (column.key === "notes") {
+      input = makeElement("textarea", "");
+      input.rows = 3;
+    } else {
+      input = makeElement("input", "");
+      input.type = "text";
+    }
+
+    input.name = column.key;
+    input.value = isCalculated
+      ? reservationColumnText(reservation, column)
+      : reservation[column.key] ?? "";
+    if (isCalculated) input.classList.add("is-calculated");
+    field.append(input);
+    elements.editFields.append(field);
+  }
+
+  elements.editDialog.showModal();
+}
+
+function calculateReservationFields(reservation) {
+  if (reservation.checkIn && reservation.checkOut) {
+    const nights = (localDate(reservation.checkOut) - localDate(reservation.checkIn)) / 86400000;
+    reservation.nights = Number.isFinite(nights) ? Math.max(0, nights) : null;
+  } else {
+    reservation.nights = null;
+  }
+
+  reservation.net = (Number(reservation.price || 0)
+    - Number(reservation.commission || 0)
+    - Number(reservation.cleaningFee || 0));
+
+  if (reservation.checkOut) {
+    const date = localDate(reservation.checkOut);
+    reservation.month = `${date.getMonth() + 1}_${date.getFullYear()}`;
+  }
+
+  if (reservation.status === "OK") {
+    const guests = Number(reservation.adults || 0) + Number(reservation.children || 0);
+    reservation.support = guests ? ` - ${guests} pessoas` : "";
+  } else {
+    reservation.support = "";
+  }
+
+  reservation.check = Number(reservation.receivedAmount || 0) - Number(reservation.net || 0);
+  reservation.paymentStatus = reservation.status === "CANCELADA"
+    || reservation.status === "CANCELADO"
+    || !reservation.status
+      ? "-"
+      : reservation.check >= 0
+        ? "RECEBIDO"
+        : "PENDENTE";
+}
+
+function saveReservationOverrides() {
+  let overrides = {};
+  try {
+    overrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
+  } catch (_error) {
+    overrides = {};
+  }
+  overrides[editingReservationId] = dataset.reservations.find(
+    (reservation) => reservation.id === editingReservationId,
+  );
+  localStorage.setItem(reservationEditStorageKey, JSON.stringify(overrides));
 }
 
 function openExcelDateFilter(column, button) {
@@ -1195,6 +1323,16 @@ async function initialize() {
     if (!Array.isArray(dataset.units) || !Array.isArray(dataset.reservations)) {
       throw new Error("O arquivo de dados está incompleto ou em formato inválido.");
     }
+    try {
+      const savedOverrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
+      for (const reservation of dataset.reservations) {
+        if (savedOverrides[reservation.id]) {
+          Object.assign(reservation, savedOverrides[reservation.id]);
+        }
+      }
+    } catch (_error) {
+      localStorage.removeItem(reservationEditStorageKey);
+    }
 
     elements.generatedAt.textContent = dataset.generatedAt
       ? formatDate(dataset.generatedAt.slice(0, 10))
@@ -1234,6 +1372,7 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.reservationPeriodMode?.addEventListener("change", renderReservations);
 elements.columnSelectorButton.addEventListener("click", () => {
   const isHidden = elements.columnSelector.hidden;
   elements.columnSelector.hidden = !isHidden;
@@ -1286,6 +1425,35 @@ elements.periodEnd.addEventListener("change", () => {
   renderAll();
 });
 document.querySelector("#close-dialog").addEventListener("click", () => elements.dialog.close());
+const closeEditDialog = document.querySelector("#close-edit-dialog");
+const cancelEdit = document.querySelector("#cancel-edit");
+closeEditDialog.addEventListener("click", () => elements.editDialog.close());
+cancelEdit.addEventListener("click", () => elements.editDialog.close());
+elements.editForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const reservation = dataset.reservations.find((item) => item.id === editingReservationId);
+  if (!reservation) return;
+
+  for (const column of reservationColumns) {
+    if (column.key === "guests" || calculatedReservationFields.has(column.key)) continue;
+    const input = elements.editForm.elements.namedItem(column.key);
+    if (!input) continue;
+    if (column.type === "number" || column.type === "currency") {
+      reservation[column.key] = input.value === "" ? null : Number(input.value);
+    } else if (column.key === "status") {
+      reservation.status = input.value;
+    } else if (column.key === "paymentStatus") {
+      reservation.paymentStatus = input.value;
+    } else {
+      reservation[column.key] = input.value;
+    }
+  }
+
+  calculateReservationFields(reservation);
+  saveReservationOverrides();
+  elements.editDialog.close();
+  renderAll();
+});
 for (const button of document.querySelectorAll(".tab-button")) {
   button.addEventListener("click", () => setActiveView(button.dataset.view));
 }

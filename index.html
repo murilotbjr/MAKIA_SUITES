@@ -131,6 +131,13 @@
                 <span class="visually-hidden">Buscar por hóspede, unidade ou origem</span>
                 <input id="reservation-search" type="search" placeholder="Buscar hóspede, unidade ou origem">
               </label>
+              <label class="period-filter-control">
+                <span>Exibir</span>
+                <select id="reservation-period-mode">
+                  <option value="period">Filtro de período atual</option>
+                  <option value="all">Todo o conteúdo</option>
+                </select>
+              </label>
               <button id="column-selector-button" class="column-selector-button" type="button" aria-expanded="false" aria-controls="column-selector">
                 Colunas
               </button>
@@ -171,6 +178,22 @@
         <span>Observações / solicitações</span>
         <p id="dialog-notes"></p>
       </div>
+    </dialog>
+    <dialog id="reservation-edit-dialog" class="reservation-dialog reservation-edit-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">EDIÇÃO DA RESERVA</p>
+          <h2 id="edit-dialog-title">Editar reserva</h2>
+        </div>
+        <button id="close-edit-dialog" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <form id="reservation-edit-form">
+        <div id="reservation-edit-fields" class="edit-field-grid"></div>
+        <div class="edit-actions">
+          <button id="cancel-edit" class="secondary-button" type="button">Cancelar</button>
+          <button class="primary-button" type="submit">Salvar alterações</button>
+        </div>
+      </form>
     </dialog>
   </body>
 </html>
