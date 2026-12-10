@@ -245,6 +245,16 @@ function escapeFilterText(value) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 }
+
+function reservationsInCurrentScope() {
+  const unit = selectedUnit();
+  const showAll = elements.reservationPeriodMode?.value === "all";
+  const period = activePeriod();
+  return dataset.reservations.filter((reservation) => (
+    (unit === "all" || reservation.unit === unit)
+    && (showAll || overlapsPeriod(reservation, period.start, period.end))
+  ));
+}
 function unitStatus(day, unit) {
   const bookings = reservationsForDate(day, unit);
   if (bookings.length > 0) {
@@ -779,14 +789,17 @@ function renderReservations() {
           return selectedDates.has(value);
         }
         const selectedValues = reservationColumnFilterValues[column.key];
-        if (!selectedValues || selectedValues.size === 0) return true;
+        if (!selectedValues) return true;
+        if (selectedValues.size === 0) return false;
         return selectedValues.has(reservationColumnText(reservation, column));
       })
     ))
     .sort((left, right) => (left.checkIn || "").localeCompare(right.checkIn || ""));
 
   elements.reservationRows.replaceChildren();
-  elements.reservationCount.textContent = `${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"} no período`;
+  elements.reservationCount.textContent = showAll
+    ? `${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"} no conteúdo completo`
+    : `${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"} no período`;
 
   elements.reservationHeader.replaceChildren();
   for (const column of visibleColumns) {
@@ -812,7 +825,10 @@ function renderReservations() {
 
   if (!reservations.length) {
     const row = makeElement("tr");
-    const cell = makeElement("td", "empty-row", "Nenhuma reserva encontrada neste período.");
+    const cell = makeElement("td", "empty-row",
+      showAll
+        ? "Nenhuma reserva encontrada no conteúdo completo."
+        : "Nenhuma reserva encontrada neste período.");
     cell.colSpan = Math.max(1, visibleColumns.length);
     row.append(cell);
     elements.reservationRows.append(row);
@@ -972,12 +988,7 @@ function openExcelDateFilter(column, button) {
   heading.append(closeButton);
   popover.append(heading);
 
-  const unit = selectedUnit();
-  const period = activePeriod();
-  const sourceReservations = dataset.reservations.filter((reservation) => (
-    (unit === "all" || reservation.unit === unit)
-    && overlapsPeriod(reservation, period.start, period.end)
-  ));
+  const sourceReservations = reservationsInCurrentScope();
   const values = [...new Set(sourceReservations
     .map((reservation) => reservation[column.key])
     .filter(Boolean))]
@@ -1145,12 +1156,7 @@ function openExcelColumnFilter(column, button) {
     return;
   }
 
-  const period = activePeriod();
-  const unit = selectedUnit();
-  const sourceReservations = dataset.reservations.filter((reservation) => (
-    (unit === "all" || reservation.unit === unit)
-    && overlapsPeriod(reservation, period.start, period.end)
-  ));
+  const sourceReservations = reservationsInCurrentScope();
   const allValues = uniqueColumnValues(sourceReservations, column);
   const selectedValues = new Set(reservationColumnFilterValues[column.key] || allValues);
 
@@ -1372,7 +1378,9 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
-elements.reservationPeriodMode?.addEventListener("change", renderReservations);
+elements.reservationPeriodMode?.addEventListener("change", () => {
+  renderReservations();
+});
 elements.columnSelectorButton.addEventListener("click", () => {
   const isHidden = elements.columnSelector.hidden;
   elements.columnSelector.hidden = !isHidden;
