@@ -226,7 +226,22 @@ function escapeFilterText(value) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 function unitStatus(day, unit) {
-  return dataset.calendar[day]?.[unit] ?? { state: "unknown", rate: null };
+  const bookings = reservationsForDate(day, unit);
+  if (bookings.length > 0) {
+    return { state: "reserved", rate: bookings[0].price ?? null };
+  }
+
+  const blocked = dataset.reservations.some((reservation) => (
+    reservation.unit === unit
+    && ["BLOQUEADA", "BLOQUEADO", "BLOQUEIO"].includes(reservation.status)
+    && reservation.checkIn
+    && reservation.checkOut
+    && reservation.checkIn <= day
+    && day < reservation.checkOut
+  ));
+  if (blocked) return { state: "blocked", rate: null };
+
+  return { state: "free", rate: null };
 }
 
 function displayState(day, unit) {
@@ -645,7 +660,7 @@ function renderSelectedDate() {
       section.append(makeElement(
         "p",
         "empty-day",
-        `A reserva está confirmada em DADOS RESERVAS, mas o calendário marca esta data como ${stateLabels[status.state] || stateLabels.unknown}.`,
+        `A reserva está confirmada na aba Reservas, mas o estado da data é ${stateLabels[status.state] || stateLabels.unknown}.`,
       ));
     }
 
@@ -709,13 +724,12 @@ function renderSummary() {
   let free = 0;
 
   for (const day of datesBetween(period.start, period.end)) {
-    const unitData = dataset.calendar[day];
-    if (!unitData) continue;
     const units = unit === "all" ? dataset.units : [unit];
     for (const code of units) {
       const hasBooking = reservationsForDate(day, code).length > 0;
-      if (unitData[code]?.state === "reserved" || hasBooking) occupied += 1;
-      if (unitData[code]?.state === "free" && !hasBooking) free += 1;
+      const state = unitStatus(day, code).state;
+      if (state === "reserved" || hasBooking) occupied += 1;
+      if (state === "free") free += 1;
     }
   }
 
@@ -1161,10 +1175,14 @@ function setActiveView(view) {
   }
 }
 
-function initialMonth(calendar) {
+function initialMonth() {
   const today = new Date();
   const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-  const months = [...new Set(Object.keys(calendar).map((day) => day.slice(0, 7)))].sort();
+  const months = [...new Set(dataset.reservations
+    .flatMap((reservation) => [reservation.checkIn, reservation.checkOut])
+    .filter(Boolean)
+    .map((day) => day.slice(0, 7)))]
+    .sort();
   if (months.includes(thisMonth)) return thisMonth;
   return months.at(-1) || thisMonth;
 }
@@ -1174,7 +1192,7 @@ async function initialize() {
     const response = await fetch("./data.json");
     if (!response.ok) throw new Error(`Não foi possível carregar os dados (HTTP ${response.status}).`);
     dataset = await response.json();
-    if (!Array.isArray(dataset.units) || !Array.isArray(dataset.reservations) || !dataset.calendar) {
+    if (!Array.isArray(dataset.units) || !Array.isArray(dataset.reservations)) {
       throw new Error("O arquivo de dados está incompleto ou em formato inválido.");
     }
 
@@ -1185,7 +1203,7 @@ async function initialize() {
       elements.unitFilter.append(new Option(unit, unit));
     }
     renderReservationColumnSelector();
-    elements.monthPicker.value = initialMonth(dataset.calendar);
+    elements.monthPicker.value = initialMonth();
     elements.monthPicker.disabled = false;
     elements.unitFilter.disabled = false;
     elements.previousMonth.disabled = false;

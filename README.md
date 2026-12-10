@@ -1,7 +1,7 @@
 # MAKIA SUITES — Portal de reservas
 
-Portal estático para consultar o calendário e os dados de reservas das abas
-**CALENDÁRIO** e **DADOS RESERVAS** da planilha.
+Portal estático para consultar o calendário e os dados importados da aba
+**DADOS RESERVAS** da planilha.
 
 A identidade visual usa o logo Makia Suites e uma paleta inspirada no mar, na
 areia e no sol de Muro Alto. A tipografia prioriza Aptos Narrow quando
@@ -15,9 +15,10 @@ quando a data pertence ao intervalo **check-in (inclusivo) até check-out
 (exclusivo)**. Assim, não depende do nome do hóspede nem da posição da linha na
 planilha para fazer o vínculo. A visualização mensal mostra as estadias como
 barras que atravessam as diárias reservadas, agrupadas por unidade; reservas
-simultâneas ficam em linhas separadas. A aba CALENDÁRIO continua sendo a
-referência de disponibilidade (livre, reservado ou bloqueado), e cada barra
-abre os detalhes da reserva com um clique.
+simultâneas ficam em linhas separadas. O calendário é derivado exclusivamente
+dos registros presentes na aba Reservas do portal. Estados livre, reservado,
+bloqueado e divergência são calculados a partir desses registros. O calendário
+não mantém dependência funcional com nenhuma aba da planilha em tempo de uso.
 
 O portal também oferece uma estrutura mensal de calendário, com semanas
 domingo–sábado sem separação em quadros individuais. As linhas das unidades

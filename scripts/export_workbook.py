@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the CALENDÁRIO and DADOS RESERVAS sheets to the static portal dataset."""
+"""Export the DADOS RESERVAS sheet to the static portal dataset."""
 
 import argparse
 import json
@@ -108,13 +108,13 @@ def read_workbook(path):
         sheets = {}
         for sheet in workbook.find(f"{{{MAIN_NS}}}sheets"):
             name = sheet.attrib["name"]
-            if name in ("DADOS RESERVAS", "CALENDÁRIO"):
+            if name == "DADOS RESERVAS":
                 relation_id = sheet.attrib[f"{{{REL_NS}}}id"]
                 sheets[name] = read_sheet(
                     archive, relationship_targets[relation_id], shared_strings
                 )
 
-    missing = {"DADOS RESERVAS", "CALENDÁRIO"} - sheets.keys()
+    missing = {"DADOS RESERVAS"} - sheets.keys()
     if missing:
         raise ValueError(f"Abas não encontradas: {', '.join(sorted(missing))}")
     return sheets
@@ -183,70 +183,6 @@ def export_reservations(rows):
     return reservations
 
 
-def calendar_date_row(row):
-    dates = [excel_date(value(row, column)) for column in range(3, 10)]
-    if any(day is None for day in dates):
-        return None
-    parsed = [date.fromisoformat(day) for day in dates]
-    if any((parsed[index] - parsed[index - 1]).days != 1 for index in range(1, 7)):
-        return None
-    return dates
-
-
-def calendar_state(cell_value):
-    if cell_value is None:
-        return "unknown", None
-    if isinstance(cell_value, (int, float)):
-        return "reserved", cell_value
-
-    code = str(cell_value).strip().lower()
-    if code in ("l", "livre"):
-        return "free", None
-    if code in ("b", "bloqueado"):
-        return "blocked", None
-    if code in ("r", "reservado"):
-        return "reserved", None
-    return "unknown", None
-
-
-def export_calendar(rows):
-    dated_rows = []
-    for index, row in enumerate(rows):
-        dates = calendar_date_row(row)
-        if dates:
-            dated_rows.append((index, row["_number"], dates))
-
-    calendar = {}
-    for position, (row_index, row_number, dates) in enumerate(dated_rows):
-        next_index = (
-            dated_rows[position + 1][0]
-            if position + 1 < len(dated_rows)
-            else len(rows)
-        )
-        unit_rows = {
-            text(value(candidate, 1)): candidate
-            for candidate in rows[row_index + 1 : next_index]
-            if text(value(candidate, 1)) in UNITS
-        }
-        missing_units = set(UNITS) - unit_rows.keys()
-        if missing_units:
-            raise ValueError(
-                f"Calendário sem unidades {', '.join(sorted(missing_units))} "
-                f"após a linha {row_number}"
-            )
-
-        for day_index, day in enumerate(dates):
-            daily_units = calendar.setdefault(day, {})
-            column = day_index + 3
-            for unit in UNITS:
-                state, rate = calendar_state(value(unit_rows[unit], column))
-                daily_units[unit] = {"state": state, "rate": rate}
-
-    if not calendar:
-        raise ValueError("Não foram encontradas datas na aba CALENDÁRIO")
-    return calendar
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -268,12 +204,10 @@ def main():
     try:
         sheets = read_workbook(args.workbook)
         reservations = export_reservations(sheets["DADOS RESERVAS"])
-        calendar = export_calendar(sheets["CALENDÁRIO"])
         dataset = {
             "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "units": list(UNITS),
             "reservations": reservations,
-            "calendar": calendar,
         }
         args.output.write_text(
             json.dumps(dataset, ensure_ascii=False, separators=(",", ":")) + "\n",
@@ -284,8 +218,7 @@ def main():
         return 1
 
     print(
-        f"Exportadas {len(reservations)} reservas e {len(calendar)} dias "
-        f"de calendário para {args.output}"
+        f"Exportadas {len(reservations)} reservas para {args.output}"
     )
     return 0
 
