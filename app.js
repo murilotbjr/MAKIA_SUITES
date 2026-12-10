@@ -38,6 +38,8 @@ const elements = {
   selectedDateContent: document.querySelector("#selected-date-content"),
   reservationSearch: document.querySelector("#reservation-search"),
   reservationPeriodMode: document.querySelector("#reservation-period-mode"),
+  newReservationButton: document.querySelector("#new-reservation-button"),
+  exportReservationsButton: document.querySelector("#export-reservations-button"),
   reservationCount: document.querySelector("#reservation-count"),
   reservationRows: document.querySelector("#reservation-rows"),
   reservationHeader: document.querySelector("#reservation-header"),
@@ -205,6 +207,7 @@ const reservationColumnFilterValues = Object.create(null);
 const reservationColumnDateRanges = Object.create(null);
 const reservationColumnDateSelections = Object.create(null);
 const reservationEditStorageKey = "makia-suites-reservation-overrides";
+const reservationNewStorageKey = "makia-suites-new-reservations";
 let editingReservationId = null;
 
 const calculatedReservationFields = new Set([
@@ -974,6 +977,81 @@ function saveReservationOverrides() {
   localStorage.setItem(reservationEditStorageKey, JSON.stringify(overrides));
 }
 
+function findReservationConflict(unit, checkIn, checkOut, ignoredId = null) {
+  if (!unit || !checkIn || !checkOut) return null;
+  return dataset.reservations.find((reservation) => (
+    reservation.id !== ignoredId
+    && reservation.unit === unit
+    && ["OK", "REPASSADA"].includes(reservation.status)
+    && reservation.checkIn
+    && reservation.checkOut
+    && checkIn < reservation.checkOut
+    && checkOut > reservation.checkIn
+  )) || null;
+}
+
+function saveNewReservations() {
+  const newReservations = dataset.reservations.filter((reservation) => (
+    reservation.isNewPortalReservation
+  ));
+  localStorage.setItem(reservationNewStorageKey, JSON.stringify(newReservations));
+}
+
+function csvCell(value) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  if (/[;"\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function exportReservationsSpreadsheet() {
+  const headers = [
+    "Hóspede Principal", "Check-in", "Check-out", "Hóspedes Adultos",
+    "Crianças", "Diárias", "Data Reserva", "Status", "Preço",
+    "Comissão", "Valor Limpeza", "Apartamento Designado", "Líquido",
+    "Observações / Solicitações", "Fonte", "Data PG esperado", "Mês",
+    "Apoio", "Data", "Valor Recebido", "Check", "Recebimento",
+    "Distribuição",
+  ];
+  const rows = dataset.reservations.map((reservation) => [
+    reservation.guest,
+    reservation.checkIn,
+    reservation.checkOut,
+    reservation.adults,
+    reservation.children,
+    reservation.nights,
+    reservation.reservationDate,
+    reservation.status,
+    reservation.price,
+    reservation.commission,
+    reservation.cleaningFee,
+    reservation.unit,
+    reservation.net,
+    reservation.notes,
+    reservation.source,
+    reservation.expectedPayment,
+    reservation.month,
+    reservation.support,
+    reservation.date,
+    reservation.receivedAmount,
+    reservation.check,
+    reservation.paymentStatus,
+    reservation.distribution,
+  ]);
+  const csv = "\ufeff" + [headers, ...rows]
+    .map((row) => row.map(csvCell).join(";"))
+    .join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "DADOS RESERVAS.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 function openExcelDateFilter(column, button) {
   const popover = makeElement("div", "excel-filter-popover excel-date-filter");
   popover.setAttribute("role", "dialog");
@@ -1339,6 +1417,14 @@ async function initialize() {
     } catch (_error) {
       localStorage.removeItem(reservationEditStorageKey);
     }
+    try {
+      const newReservations = JSON.parse(localStorage.getItem(reservationNewStorageKey) || "[]");
+      if (Array.isArray(newReservations)) {
+        dataset.reservations.push(...newReservations);
+      }
+    } catch (_error) {
+      localStorage.removeItem(reservationNewStorageKey);
+    }
 
     elements.generatedAt.textContent = dataset.generatedAt
       ? formatDate(dataset.generatedAt.slice(0, 10))
@@ -1378,6 +1464,95 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.newReservationButton.addEventListener("click", () => {
+  const form = document.querySelector("#new-reservation-form");
+  form.reset();
+  form.elements.reservationDate.value = isoDate(new Date());
+  form.elements.adults.value = "1";
+  form.elements.children.value = "0";
+  form.elements.status.value = "OK";
+  form.elements.price.value = "0";
+  form.elements.commission.value = "0";
+  form.elements.cleaningFee.value = "0";
+  form.elements.receivedAmount.value = "0";
+  document.querySelector("#new-reservation-error").hidden = true;
+  document.querySelector("#new-reservation-dialog").showModal();
+});
+document.querySelector("#close-new-reservation").addEventListener("click", () => {
+  document.querySelector("#new-reservation-dialog").close();
+});
+document.querySelector("#cancel-new-reservation").addEventListener("click", () => {
+  document.querySelector("#new-reservation-dialog").close();
+});
+elements.exportReservationsButton.addEventListener("click", exportReservationsSpreadsheet);
+document.querySelector("#new-reservation-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const checkIn = formData.get("checkIn");
+  const checkOut = formData.get("checkOut");
+  const unit = formData.get("unit");
+  const errorElement = document.querySelector("#new-reservation-error");
+
+  if (!checkIn || !checkOut) {
+    errorElement.textContent = "Informe as datas de check-in e check-out.";
+    errorElement.hidden = false;
+    return;
+  }
+  if (checkOut <= checkIn) {
+    errorElement.textContent = "O check-out deve ser posterior ao check-in.";
+    errorElement.hidden = false;
+    return;
+  }
+
+  const status = formData.get("status");
+  if (status === "OK" || status === "REPASSADA") {
+    const conflict = findReservationConflict(unit, checkIn, checkOut);
+    if (conflict) {
+      errorElement.textContent =
+        `Conflito de unidade ${unit}: já existe reserva de `
+        + `${formatDate(conflict.checkIn)} até ${formatDate(conflict.checkOut)} `
+        + `(${conflict.guest || "hóspede sem nome"}).`;
+      errorElement.hidden = false;
+      return;
+    }
+  }
+
+  const reservation = {
+    id: `portal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    sheetRow: null,
+    guest: String(formData.get("guest")).trim(),
+    checkIn,
+    checkOut,
+    adults: Number(formData.get("adults") || 0),
+    children: Number(formData.get("children") || 0),
+    nights: null,
+    reservationDate: formData.get("reservationDate") || isoDate(new Date()),
+    status,
+    unit,
+    price: Number(formData.get("price") || 0),
+    commission: Number(formData.get("commission") || 0),
+    cleaningFee: Number(formData.get("cleaningFee") || 0),
+    net: null,
+    notes: String(formData.get("notes") || ""),
+    source: String(formData.get("source") || ""),
+    expectedPayment: null,
+    receivedAmount: Number(formData.get("receivedAmount") || 0),
+    paymentStatus: "-",
+    month: "",
+    support: "",
+    date: null,
+    check: null,
+    distribution: null,
+    checkText: "",
+    isNewPortalReservation: true,
+  };
+  calculateReservationFields(reservation);
+  dataset.reservations.push(reservation);
+  saveNewReservations();
+  document.querySelector("#new-reservation-dialog").close();
+  renderAll();
+});
 elements.reservationPeriodMode?.addEventListener("change", () => {
   renderReservations();
 });

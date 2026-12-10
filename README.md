@@ -39,6 +39,12 @@ outras colunas permanecem somente leitura e são recalculados. Como o portal é
 estático, as alterações são preservadas no navegador por meio do armazenamento
 local e não são enviadas de volta à planilha original.
 
+A aba Reservas inclui cadastro de novas reservas com validação de conflitos.
+O cadastro é salvo no navegador e pode ser exportado como CSV compatível com
+Excel por meio do botão Exportar planilha. GitHub Pages não possui acesso ao
+arquivo `.xlsx` local e, por segurança, não grava diretamente na planilha;
+o CSV pode ser usado para atualizar a aba DADOS RESERVAS.
+
 Nos filtros da tabela, o funil fica dentro do próprio cabeçalho da coluna.
 Nas colunas de datas, o menu permite navegar por ano, mês e dia. Nas demais
 colunas, o filtro usa uma lista pesquisável de valores distintos.

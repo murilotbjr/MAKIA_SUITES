@@ -1350,6 +1350,42 @@ h1 {
   font-weight: 800;
 }
 
+.new-reservation-button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--green);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.export-reservations-button {
+  border: 1px solid var(--green);
+  background: var(--paper);
+  color: var(--green-dark);
+}
+
+.new-reservation-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.new-reservation-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #edc8c3;
+  border-radius: 7px;
+  background: var(--red-soft);
+  color: #8e3f36;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .column-selector {
   position: absolute;
   z-index: 20;

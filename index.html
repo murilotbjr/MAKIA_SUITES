@@ -141,6 +141,12 @@
               <button id="column-selector-button" class="column-selector-button" type="button" aria-expanded="false" aria-controls="column-selector">
                 Colunas
               </button>
+              <button id="export-reservations-button" class="new-reservation-button export-reservations-button" type="button">
+                Exportar planilha
+              </button>
+              <button id="new-reservation-button" class="new-reservation-button" type="button">
+                + Nova reserva
+              </button>
               <div id="column-selector" class="column-selector" hidden></div>
             </div>
             <p class="result-count" id="reservation-count" aria-live="polite"></p>
@@ -192,6 +198,94 @@
         <div class="edit-actions">
           <button id="cancel-edit" class="secondary-button" type="button">Cancelar</button>
           <button class="primary-button" type="submit">Salvar alterações</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="new-reservation-dialog" class="reservation-dialog reservation-edit-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">NOVA RESERVA</p>
+          <h2>Cadastrar reserva</h2>
+        </div>
+        <button id="close-new-reservation" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <p class="new-reservation-note">
+        O cadastro fica salvo neste navegador. Use “Exportar planilha” para baixar os registros atualizados compatíveis com Excel.
+      </p>
+      <form id="new-reservation-form">
+        <div class="edit-field-grid">
+          <label class="edit-field">
+            <span>Hóspede Principal *</span>
+            <input name="guest" type="text" required>
+          </label>
+          <label class="edit-field">
+            <span>Apartamento Designado *</span>
+            <select name="unit" required>
+              <option value="">Selecione</option>
+              <option value="306A">306A</option>
+              <option value="103C">103C</option>
+              <option value="109C">109C</option>
+              <option value="215D">215D</option>
+            </select>
+          </label>
+          <label class="edit-field">
+            <span>Check-in *</span>
+            <input name="checkIn" type="date" required>
+          </label>
+          <label class="edit-field">
+            <span>Check-out *</span>
+            <input name="checkOut" type="date" required>
+          </label>
+          <label class="edit-field">
+            <span>Hóspedes Adultos *</span>
+            <input name="adults" type="number" min="0" step="1" value="1" required>
+          </label>
+          <label class="edit-field">
+            <span>Crianças *</span>
+            <input name="children" type="number" min="0" step="1" value="0" required>
+          </label>
+          <label class="edit-field">
+            <span>Status *</span>
+            <select name="status" required>
+              <option value="OK">OK</option>
+              <option value="CANCELADA">CANCELADA</option>
+              <option value="CANCELADO">CANCELADO</option>
+              <option value="REPASSADA">REPASSADA</option>
+            </select>
+          </label>
+          <label class="edit-field">
+            <span>Fonte</span>
+            <input name="source" type="text">
+          </label>
+          <label class="edit-field">
+            <span>Preço</span>
+            <input name="price" type="number" min="0" step="0.01" value="0">
+          </label>
+          <label class="edit-field">
+            <span>Comissão</span>
+            <input name="commission" type="number" min="0" step="0.01" value="0">
+          </label>
+          <label class="edit-field">
+            <span>Valor Limpeza</span>
+            <input name="cleaningFee" type="number" min="0" step="0.01" value="0">
+          </label>
+          <label class="edit-field">
+            <span>Valor Recebido</span>
+            <input name="receivedAmount" type="number" min="0" step="0.01" value="0">
+          </label>
+          <label class="edit-field">
+            <span>Data Reserva</span>
+            <input name="reservationDate" type="date">
+          </label>
+          <label class="edit-field">
+            <span>Observações / Solicitações</span>
+            <textarea name="notes" rows="3"></textarea>
+          </label>
+        </div>
+        <p id="new-reservation-error" class="new-reservation-error" role="alert" hidden></p>
+        <div class="edit-actions">
+          <button id="cancel-new-reservation" class="secondary-button" type="button">Cancelar</button>
+          <button class="primary-button" type="submit">Cadastrar reserva</button>
         </div>
       </form>
     </dialog>
