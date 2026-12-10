@@ -70,9 +70,16 @@ function isoDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-function formatDate(value, options = { day: "2-digit", month: "short", year: "numeric" }) {
+function formatDate(value, options = { day: "2-digit", month: "2-digit", year: "numeric" }) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("pt-BR", options).format(localDate(value));
+  if (options.day === "2-digit" && options.month === "short") {
+    return new Intl.DateTimeFormat("pt-BR", options).format(localDate(value));
+  }
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(localDate(value));
 }
 
 function formatCurrency(value) {
@@ -191,6 +198,7 @@ const visibleReservationColumns = new Set(
 const reservationColumnFilters = Object.create(null);
 const reservationColumnFilterValues = Object.create(null);
 const reservationColumnDateRanges = Object.create(null);
+const reservationColumnDateSelections = Object.create(null);
 
 function makeElement(tag, className, content) {
   const node = document.createElement(tag);
@@ -752,13 +760,11 @@ function renderReservations() {
       && overlapsPeriod(reservation, period.start, period.end)
       && Object.values(reservation).join(" ").toLocaleLowerCase("pt-BR").includes(query)
       && visibleColumns.every((column) => {
-        if (column.type === "date" && reservationColumnDateRanges[column.key]) {
-          const range = reservationColumnDateRanges[column.key];
+        if (column.type === "date" && reservationColumnDateSelections[column.key]) {
+          const selectedDates = reservationColumnDateSelections[column.key];
           const value = reservation[column.key];
           if (!value) return false;
-          if (range.start && value < range.start) return false;
-          if (range.end && value > range.end) return false;
-          return true;
+          return selectedDates.has(value);
         }
         const selectedValues = reservationColumnFilterValues[column.key];
         if (!selectedValues || selectedValues.size === 0) return true;
@@ -771,30 +777,25 @@ function renderReservations() {
   elements.reservationCount.textContent = `${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"} no período`;
 
   elements.reservationHeader.replaceChildren();
-  elements.reservationColumnFilters.replaceChildren();
   for (const column of visibleColumns) {
-    const header = makeElement("th", column.type === "currency" || column.type === "number" ? "numeric" : "", column.label);
-    elements.reservationHeader.append(header);
-
-    const filterCell = makeElement("th", "column-filter-cell");
+    const header = makeElement("th", column.type === "currency" || column.type === "number" ? "numeric" : "");
+    const headerContent = makeElement("div", "reservation-header-content");
+    headerContent.append(makeElement("span", "", column.label));
     const filterButton = makeElement(
       "button",
-      "excel-filter-button",
-      column.type === "date" && reservationColumnDateRanges[column.key]
-        ? "Intervalo"
-        : reservationColumnFilterValues[column.key]?.size
-          ? `${reservationColumnFilterValues[column.key].size} selecionado(s)`
-          : "⌄",
+      "excel-header-filter",
+      "▾",
     );
     filterButton.type = "button";
     filterButton.title = `Filtrar ${column.label}`;
     filterButton.setAttribute("aria-label", `Filtrar ${column.label}`);
     filterButton.addEventListener("click", (event) => {
       event.stopPropagation();
-      openExcelColumnFilter(column);
+      openExcelColumnFilter(column, filterButton);
     });
-    filterCell.append(filterButton);
-    elements.reservationColumnFilters.append(filterCell);
+    headerContent.append(filterButton);
+    header.append(headerContent);
+    elements.reservationHeader.append(header);
   }
 
   if (!reservations.length) {
@@ -838,7 +839,7 @@ function reservationColumnText(reservation, column) {
   return value === null || value === undefined || value === "" ? "—" : String(value);
 }
 
-function openExcelDateFilter(column) {
+function openExcelDateFilter(column, button) {
   const popover = makeElement("div", "excel-filter-popover excel-date-filter");
   popover.setAttribute("role", "dialog");
   popover.setAttribute("aria-label", `Filtrar ${column.label}`);
@@ -852,80 +853,148 @@ function openExcelDateFilter(column) {
   heading.append(closeButton);
   popover.append(heading);
 
-  const period = activePeriod();
   const unit = selectedUnit();
+  const period = activePeriod();
   const sourceReservations = dataset.reservations.filter((reservation) => (
     (unit === "all" || reservation.unit === unit)
     && overlapsPeriod(reservation, period.start, period.end)
   ));
-  const values = sourceReservations
+  const values = [...new Set(sourceReservations
     .map((reservation) => reservation[column.key])
-    .filter((value) => Boolean(value))
+    .filter(Boolean))]
     .sort();
-  const minDate = values[0] || period.start;
-  const maxDate = values.at(-1) || period.end;
-  const currentRange = reservationColumnDateRanges[column.key];
+  const selectedDates = new Set(reservationColumnDateSelections[column.key] || values);
 
-  const fields = makeElement("div", "excel-date-fields");
-  const startField = makeElement("label", "excel-date-field");
-  startField.append(makeElement("span", "", "De"));
-  const startInput = makeElement("input", "");
-  startInput.type = "date";
-  startInput.min = minDate;
-  startInput.max = maxDate;
-  startInput.value = currentRange?.start || "";
-  startField.append(startInput);
-
-  const endField = makeElement("label", "excel-date-field");
-  endField.append(makeElement("span", "", "Até"));
-  const endInput = makeElement("input", "");
-  endInput.type = "date";
-  endInput.min = minDate;
-  endInput.max = maxDate;
-  endInput.value = currentRange?.end || "";
-  endField.append(endInput);
-  fields.append(startField, endField);
-  popover.append(fields);
-
-  startInput.addEventListener("change", () => {
-    if (startInput.value && endInput.value && startInput.value > endInput.value) {
-      endInput.value = startInput.value;
-    }
-  });
-  endInput.addEventListener("change", () => {
-    if (startInput.value && endInput.value && endInput.value < startInput.value) {
-      startInput.value = endInput.value;
-    }
-  });
+  const search = makeElement("input", "excel-filter-search");
+  search.type = "search";
+  search.placeholder = "Pesquisar";
+  popover.append(search);
 
   const actions = makeElement("div", "excel-filter-actions");
-  const clear = makeElement("button", "", "Limpar");
-  const apply = makeElement("button", "", "Aplicar");
-  clear.type = "button";
-  apply.type = "button";
-  actions.append(clear, apply);
+  const selectAll = makeElement("button", "", "Selecionar tudo");
+  const clearAll = makeElement("button", "", "Limpar");
+  selectAll.type = "button";
+  clearAll.type = "button";
+  actions.append(selectAll, clearAll);
   popover.append(actions);
 
-  clear.addEventListener("click", () => {
-    startInput.value = "";
-    endInput.value = "";
-  });
-  apply.addEventListener("click", () => {
-    if (!startInput.value && !endInput.value) {
-      reservationColumnDateRanges[column.key] = null;
-    } else {
-      reservationColumnDateRanges[column.key] = {
-        start: startInput.value,
-        end: endInput.value,
-      };
+  const tree = makeElement("div", "excel-date-tree");
+  popover.append(tree);
+
+  const grouped = new Map();
+  for (const value of values) {
+    const [year, month, day] = value.split("-");
+    if (!grouped.has(year)) grouped.set(year, new Map());
+    if (!grouped.get(year).has(month)) grouped.get(year).set(month, []);
+    grouped.get(year).get(month).push({ iso: value, day });
+  }
+
+  function setDescendants(container, checked) {
+    for (const checkbox of container.querySelectorAll('input[type="checkbox"]')) {
+      checkbox.checked = checked;
+      checkbox.indeterminate = false;
     }
+  }
+
+  function syncDescendantsFromCheckbox(checkbox, container) {
+    setDescendants(container, checkbox.checked);
+  }
+
+  function renderTree() {
+    const searchText = escapeFilterText(search.value);
+    tree.replaceChildren();
+    for (const [year, months] of [...grouped.entries()].sort((a, b) => b[0].localeCompare(a[0]))) {
+      const yearRow = makeElement("div", "excel-date-year");
+      const yearDetails = makeElement("details", "excel-date-node");
+      const yearSummary = makeElement("summary", "excel-date-summary");
+      const yearCheckbox = makeElement("input", "");
+      yearCheckbox.type = "checkbox";
+      const yearDates = [...months.values()].flat().map((item) => item.iso);
+      yearCheckbox.checked = yearDates.every((value) => selectedDates.has(value));
+      yearCheckbox.indeterminate = !yearCheckbox.checked
+        && yearDates.some((value) => selectedDates.has(value));
+      yearSummary.append(yearCheckbox);
+      yearSummary.append(makeElement("span", "", year));
+      yearDetails.append(yearSummary);
+
+      for (const [month, dates] of [...months.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        const monthDetails = makeElement("details", "excel-date-node excel-date-month");
+        const monthSummary = makeElement("summary", "excel-date-summary");
+        const monthCheckbox = makeElement("input", "");
+        monthCheckbox.type = "checkbox";
+        const monthDates = dates.map((item) => item.iso);
+        monthCheckbox.checked = monthDates.every((value) => selectedDates.has(value));
+        monthCheckbox.indeterminate = !monthCheckbox.checked
+          && monthDates.some((value) => selectedDates.has(value));
+        monthSummary.append(monthCheckbox);
+        monthSummary.append(makeElement("span", "", monthNames[Number(month) - 1]));
+        monthDetails.append(monthSummary);
+
+        for (const item of dates) {
+          if (searchText) {
+            const formatted = formatDate(item.iso);
+            if (!escapeFilterText(formatted).includes(searchText)
+              && !escapeFilterText(item.day).includes(searchText)
+              && !escapeFilterText(monthNames[Number(month) - 1]).includes(searchText)
+              && !escapeFilterText(year).includes(searchText)) continue;
+          }
+          const dayRow = makeElement("label", "excel-date-day");
+          const dayCheckbox = makeElement("input", "");
+          dayCheckbox.type = "checkbox";
+          dayCheckbox.checked = selectedDates.has(item.iso);
+          dayCheckbox.addEventListener("change", () => {
+            if (dayCheckbox.checked) selectedDates.add(item.iso);
+            else selectedDates.delete(item.iso);
+          });
+          dayRow.append(dayCheckbox);
+          dayRow.append(makeElement("span", "", formatDate(item.iso)));
+          monthDetails.append(dayRow);
+        }
+
+        yearCheckbox.addEventListener("change", () => {
+          syncDescendantsFromCheckbox(yearCheckbox, yearDetails);
+          for (const iso of yearDates) {
+            if (yearCheckbox.checked) selectedDates.add(iso);
+            else selectedDates.delete(iso);
+          }
+        });
+        monthCheckbox.addEventListener("change", () => {
+          syncDescendantsFromCheckbox(monthCheckbox, monthDetails);
+          for (const iso of monthDates) {
+            if (monthCheckbox.checked) selectedDates.add(iso);
+            else selectedDates.delete(iso);
+          }
+        });
+        yearDetails.append(monthDetails);
+      }
+      yearRow.append(yearDetails);
+      tree.append(yearRow);
+    }
+  }
+
+  search.addEventListener("input", renderTree);
+  selectAll.addEventListener("click", () => {
+    for (const value of values) selectedDates.add(value);
+    renderTree();
+  });
+  clearAll.addEventListener("click", () => {
+    selectedDates.clear();
+    renderTree();
+  });
+
+  const apply = makeElement("button", "excel-filter-apply", "Aplicar");
+  apply.addEventListener("click", () => {
+    reservationColumnDateSelections[column.key] = selectedDates.size === values.length
+      ? null
+      : new Set(selectedDates);
     popover.remove();
     renderReservations();
   });
 
   document.body.append(popover);
-  positionExcelFilterPopover(popover);
-  startInput.focus();
+  positionExcelFilterPopover(popover, button);
+  renderTree();
+  search.focus();
 
   const closeOnOutside = (event) => {
     if (!popover.contains(event.target)) {
@@ -936,8 +1005,8 @@ function openExcelDateFilter(column) {
   document.addEventListener("click", closeOnOutside);
 }
 
-function positionExcelFilterPopover(popover) {
-  const buttonRect = document.activeElement?.getBoundingClientRect();
+function positionExcelFilterPopover(popover, button) {
+  const buttonRect = (button || document.activeElement)?.getBoundingClientRect();
   if (buttonRect) {
     const left = Math.min(
       window.innerWidth - 280,
@@ -948,12 +1017,12 @@ function positionExcelFilterPopover(popover) {
   }
 }
 
-function openExcelColumnFilter(column) {
+function openExcelColumnFilter(column, button) {
   const existing = document.querySelector(".excel-filter-popover");
   if (existing) existing.remove();
 
   if (column.type === "date") {
-    openExcelDateFilter(column);
+    openExcelDateFilter(column, button);
     return;
   }
 
@@ -1038,7 +1107,7 @@ function openExcelColumnFilter(column) {
   popover.append(apply);
 
   document.body.append(popover);
-  positionExcelFilterPopover(popover);
+  positionExcelFilterPopover(popover, button);
   renderOptions();
   search.focus();
 
