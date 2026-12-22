@@ -68,9 +68,6 @@ test("programação mensal ordena datas e marca apenas entradas com saída da me
   ];
   assert.equal(model.monthlySchedule(reservations, ["306A", "103C", "109C", "215D"], "2026-12"),
     `*terça-feira, 01/12*
-Saídas:
-—
-
 Entradas:
 • 306A - 2 pessoas
 • 109C - 2 pessoas
@@ -105,13 +102,7 @@ test("programação trata saída sem entrada e identifica quantidade desconhecid
 Saídas:
 • 306A
 
-Entradas:
-—
-
 *segunda-feira, 02/02*
-Saídas:
-—
-
 Entradas:
 • 103C - número de pessoas não informado`);
   assert.equal(model.monthlySchedule(reservations, ["306A", "103C"], "2026-03"), "");

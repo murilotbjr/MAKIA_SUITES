@@ -75,14 +75,10 @@ const cleaningModel = (() => {
         const sameDay = departures.has(reservation.unit) ? " (mesmo dia)" : "";
         return `• ${reservation.unit} - ${guests}${sameDay}`;
       });
-      return [
-        title,
-        "Saídas:",
-        ...(outgoing.length ? outgoing : ["—"]),
-        "",
-        "Entradas:",
-        ...(incoming.length ? incoming : ["—"]),
-      ].join("\n");
+      const sections = [];
+      if (outgoing.length) sections.push(["Saídas:", ...outgoing].join("\n"));
+      if (incoming.length) sections.push(["Entradas:", ...incoming].join("\n"));
+      return `${title}\n${sections.join("\n\n")}`;
     }).join("\n\n");
   }
 
