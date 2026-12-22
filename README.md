@@ -71,8 +71,8 @@ serviços por intervalo, inclusive com data final em aberto. Foram importados os
 valores das fórmulas da planilha: R$ 70/50 em janeiro de 2024, R$ 60/50 de
 fevereiro de 2024 a julho de 2025, R$ 60/60 de agosto de 2025 a setembro de
 2026 e R$ 65/65 a partir de outubro de 2026 (limpeza/enxoval). O lápis ao lado
-de cada checkbox define um valor avulso para aquela data, unidade e serviço;
-deixe-o vazio para voltar ao valor do período. Os totais são recalculados a
+de cada data abre os valores avulsos de limpeza e enxoval dos quatro flats;
+deixe um campo vazio para voltar ao valor do período. Os totais são recalculados a
 partir dos serviços marcados e podem divergir de valores pontuais da planilha.
 Quando faltar um preço, o total aparece como parcial.
 

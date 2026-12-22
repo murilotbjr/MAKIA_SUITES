@@ -58,6 +58,7 @@ const elements = {
   cleaningRatesRows: document.querySelector("#cleaning-rates-rows"),
   cleaningPriceDialog: document.querySelector("#cleaning-price-dialog"),
   cleaningPriceForm: document.querySelector("#cleaning-price-form"),
+  cleaningPriceFields: document.querySelector("#cleaning-price-fields"),
   loadError: document.querySelector("#load-error"),
   dialog: document.querySelector("#reservation-dialog"),
   dialogGuest: document.querySelector("#dialog-guest"),
@@ -78,7 +79,6 @@ let activeCalendarFormat = "timeline";
 const cleaningStorageKey = "makia-cleanings-v1";
 let cleaningSettings = { rates: cleaningModel.defaultRates, overrides: {} };
 let importedCleaningExtras = new Set();
-let editingCleaningKey = "";
 
 function localDate(isoDate) {
   return new Date(`${isoDate}T12:00:00`);
@@ -904,7 +904,20 @@ function renderCleanings() {
 
   for (const date of dates) {
     const row = makeElement("tr");
-    row.append(makeElement("td", "", formatDate(date)));
+    const dateCell = makeElement("td");
+    dateCell.append(document.createTextNode(formatDate(date)));
+    const hasCustomPrice = dataset.units.some((unit) => (
+      ["cleaning", "laundry"].some((service) => (
+        cleaningSettings.overrides[`${date}|${unit}|${service}`]?.price != null
+      ))
+    ));
+    const edit = makeElement("button", "cleaning-price-button", hasCustomPrice ? "✎*" : "✎");
+    edit.type = "button";
+    edit.setAttribute("aria-label", `Editar valores de ${formatDate(date)}`);
+    edit.title = hasCustomPrice ? "Editar valores (há valores avulsos)" : "Editar valores do dia";
+    edit.addEventListener("click", () => openCleaningPriceEditor(date));
+    dateCell.append(edit);
+    row.append(dateCell);
     let rowCents = 0;
     let rowMissingPrices = 0;
     for (const service of ["cleaning", "laundry"]) {
@@ -933,17 +946,7 @@ function renderCleanings() {
           if (saveCleaningSettings({ ...cleaningSettings, overrides })) renderCleanings();
           else checkbox.checked = !checkbox.checked;
         });
-        const edit = makeElement("button", "cleaning-price-button", item.customized ? "✎*" : "✎");
-        edit.type = "button";
-        edit.setAttribute("aria-label", `Editar valor de ${serviceLabel.toLowerCase()} ${unit}, ${formatDate(date)}`);
-        edit.title = item.price === null ? "Valor não definido" : formatCurrency(item.price);
-        edit.addEventListener("click", () => {
-          editingCleaningKey = key;
-          document.querySelector("#cleaning-price-title").textContent = `${serviceLabel} · ${unit} · ${formatDate(date)}`;
-          elements.cleaningPriceForm.elements.price.value = item.customized ? item.price : "";
-          elements.cleaningPriceDialog.showModal();
-        });
-        cell.append(checkbox, edit);
+        cell.append(checkbox);
         row.append(cell);
       }
     }
@@ -958,6 +961,35 @@ function renderCleanings() {
   elements.cleaningsWarning.textContent = missingPrices
     ? `* ${missingPrices} serviço(s) sem valor definido não foram incluídos no total. Cadastre um valor por período ou avulso.`
     : "";
+}
+
+function openCleaningPriceEditor(date) {
+  document.querySelector("#cleaning-price-title").textContent = `Valores de ${formatDate(date)}`;
+  elements.cleaningPriceFields.replaceChildren();
+  const rate = cleaningSettings.rates.find((entry) => (
+    entry.start <= date && (!entry.end || date <= entry.end)
+  ));
+  for (const unit of dataset.units) {
+    const group = makeElement("fieldset", "cleaning-price-group");
+    group.append(makeElement("legend", "", unit));
+    for (const [service, label] of [["cleaning", "Limpeza"], ["laundry", "Lavagem de enxoval"]]) {
+      const key = `${date}|${unit}|${service}`;
+      const field = makeElement("label", "edit-field");
+      const defaultPrice = rate ? formatCurrency(rate[service]) : "não definido";
+      field.append(makeElement("span", "", `${label} (padrão: ${defaultPrice})`));
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "0.01";
+      input.dataset.cleaningKey = key;
+      input.value = cleaningSettings.overrides[key]?.price ?? "";
+      input.placeholder = "Usar valor do período";
+      field.append(input);
+      group.append(field);
+    }
+    elements.cleaningPriceFields.append(group);
+  }
+  elements.cleaningPriceDialog.showModal();
 }
 
 function saveCleaningSettings(settings) {
@@ -1538,6 +1570,14 @@ async function initialize() {
       cleaningSettings = settings;
     }
     try {
+      const newReservations = JSON.parse(localStorage.getItem(reservationNewStorageKey) || "[]");
+      if (Array.isArray(newReservations)) {
+        dataset.reservations.push(...newReservations);
+      }
+    } catch (_error) {
+      localStorage.removeItem(reservationNewStorageKey);
+    }
+    try {
       const savedOverrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
       for (const reservation of dataset.reservations) {
         if (savedOverrides[reservation.id]) {
@@ -1546,14 +1586,6 @@ async function initialize() {
       }
     } catch (_error) {
       localStorage.removeItem(reservationEditStorageKey);
-    }
-    try {
-      const newReservations = JSON.parse(localStorage.getItem(reservationNewStorageKey) || "[]");
-      if (Array.isArray(newReservations)) {
-        dataset.reservations.push(...newReservations);
-      }
-    } catch (_error) {
-      localStorage.removeItem(reservationNewStorageKey);
     }
 
     elements.generatedAt.textContent = dataset.generatedAt
@@ -1628,13 +1660,15 @@ elements.cleaningRatesForm.addEventListener("submit", (event) => {
 document.querySelector("#close-cleaning-price").addEventListener("click", () => elements.cleaningPriceDialog.close());
 elements.cleaningPriceForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const value = elements.cleaningPriceForm.elements.price.value;
   const overrides = { ...cleaningSettings.overrides };
-  const entry = { ...overrides[editingCleaningKey] };
-  if (value === "") delete entry.price;
-  else entry.price = Number(value);
-  if (Object.keys(entry).length) overrides[editingCleaningKey] = entry;
-  else delete overrides[editingCleaningKey];
+  for (const input of elements.cleaningPriceFields.querySelectorAll("input[data-cleaning-key]")) {
+    const key = input.dataset.cleaningKey;
+    const entry = { ...overrides[key] };
+    if (input.value === "") delete entry.price;
+    else entry.price = Number(input.value);
+    if (Object.keys(entry).length) overrides[key] = entry;
+    else delete overrides[key];
+  }
   if (saveCleaningSettings({ ...cleaningSettings, overrides })) {
     elements.cleaningPriceDialog.close();
     renderCleanings();

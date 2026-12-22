@@ -224,15 +224,15 @@
         <div class="edit-actions"><button class="primary-button" type="submit">Salvar período</button></div>
       </form>
     </dialog>
-    <dialog id="cleaning-price-dialog" class="reservation-dialog">
+    <dialog id="cleaning-price-dialog" class="reservation-dialog reservation-edit-dialog">
       <div class="dialog-heading">
-        <div><p class="eyebrow">VALOR AVULSO</p><h2 id="cleaning-price-title">Editar valor</h2></div>
+        <div><p class="eyebrow">VALORES AVULSOS</p><h2 id="cleaning-price-title">Editar valores</h2></div>
         <button id="close-cleaning-price" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
       </div>
       <form id="cleaning-price-form">
-        <p class="dialog-subtitle">Este valor afeta apenas este serviço, unidade e data. Deixe em branco para usar o valor do período.</p>
-        <label class="edit-field"><span>Valor (R$)</span><input name="price" type="number" min="0" step="0.01"></label>
-        <div class="edit-actions"><button class="primary-button" type="submit">Salvar valor</button></div>
+        <p class="dialog-subtitle">Os valores afetam apenas esta data e unidade. Deixe um campo em branco para usar o valor do período.</p>
+        <div id="cleaning-price-fields" class="cleaning-price-fields"></div>
+        <div class="edit-actions"><button class="primary-button" type="submit">Salvar valores</button></div>
       </form>
     </dialog>
     <dialog id="reservation-dialog" class="reservation-dialog">
