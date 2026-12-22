@@ -1341,6 +1341,7 @@ function addDetail(label, value) {
 }
 
 function openReservation(reservation) {
+  elements.dialog.dataset.reservationId = reservation.id || "";
   const guestName = reservation.guest || "Hóspede sem nome";
   elements.dialogGuest.textContent = guestName;
   elements.dialogSubtitle.textContent = [
@@ -1632,6 +1633,13 @@ elements.periodEnd.addEventListener("change", () => {
   renderAll();
 });
 document.querySelector("#close-dialog").addEventListener("click", () => elements.dialog.close());
+document.querySelector("#edit-from-details").addEventListener("click", () => {
+  const reservationId = elements.dialog.dataset.reservationId;
+  const reservation = dataset.reservations.find((item) => item.id === reservationId);
+  if (!reservation) return;
+  elements.dialog.close();
+  openReservationEditor(reservation);
+});
 const closeEditDialog = document.querySelector("#close-edit-dialog");
 const cancelEdit = document.querySelector("#cancel-edit");
 const cancelReservation = document.querySelector("#cancel-reservation");

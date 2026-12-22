@@ -1861,6 +1861,12 @@ tbody tr:hover {
   margin-top: 14px;
 }
 
+.detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 .secondary-button,
 .primary-button,
 .danger-button {
