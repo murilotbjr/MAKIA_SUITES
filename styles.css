@@ -653,6 +653,12 @@ h1 {
   background: #527b81;
 }
 
+.timeline-reservation.source-blocked,
+.monthly-reservation.source-blocked {
+  background: #50575b;
+  color: #fff;
+}
+
 .timeline-reservation:hover {
   z-index: 3;
   filter: brightness(0.94);

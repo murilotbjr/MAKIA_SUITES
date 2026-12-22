@@ -335,6 +335,7 @@ function reservationLanes(reservations) {
 
 function reservationTone(reservation) {
   const source = (reservation.source || "").toLocaleLowerCase("pt-BR");
+  if (reservation.status === "BLOQUEADO" || source === "bloqueado") return "source-blocked";
   if (source.includes("airbnb")) return "source-airbnb";
   if (source.includes("booking")) return "source-booking";
   if (source.includes("direto")) return "source-direct";
@@ -1578,7 +1579,7 @@ newReservationForm.elements.status.addEventListener("change", () => {
     newReservationForm.elements.price.value = "0";
     newReservationForm.elements.commission.value = "0";
     newReservationForm.elements.cleaningFee.value = "0";
-    newReservationForm.elements.source.value = "Direto";
+    newReservationForm.elements.source.value = "Bloqueado";
   }
 });
 elements.columnSelectorButton.addEventListener("click", () => {

@@ -236,7 +236,7 @@ def export_calendar_blocks(rows):
                 "cleaningFee": 0,
                 "net": 0,
                 "notes": "Bloqueio proprietário importado do calendário",
-                "source": "Direto",
+                "source": "Bloqueado",
                 "expectedPayment": None,
                 "receivedAmount": None,
                 "paymentStatus": "-",
