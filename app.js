@@ -59,6 +59,10 @@ const elements = {
   cleaningPriceDialog: document.querySelector("#cleaning-price-dialog"),
   cleaningPriceForm: document.querySelector("#cleaning-price-form"),
   cleaningPriceFields: document.querySelector("#cleaning-price-fields"),
+  cleaningScheduleButton: document.querySelector("#cleaning-schedule-button"),
+  cleaningScheduleDialog: document.querySelector("#cleaning-schedule-dialog"),
+  cleaningScheduleText: document.querySelector("#cleaning-schedule-text"),
+  cleaningScheduleMessage: document.querySelector("#cleaning-schedule-message"),
   loadError: document.querySelector("#load-error"),
   dialog: document.querySelector("#reservation-dialog"),
   dialogGuest: document.querySelector("#dialog-guest"),
@@ -1597,6 +1601,7 @@ async function initialize() {
     renderReservationColumnSelector();
     elements.monthPicker.value = initialMonth();
     elements.monthPicker.disabled = false;
+    elements.cleaningScheduleButton.disabled = false;
     elements.unitFilter.disabled = false;
     elements.previousMonth.disabled = false;
     elements.nextMonth.disabled = false;
@@ -1626,6 +1631,28 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.cleaningScheduleButton.addEventListener("click", () => {
+  const text = cleaningModel.monthlySchedule(dataset.reservations, dataset.units, elements.monthPicker.value);
+  elements.cleaningScheduleText.value = text;
+  elements.cleaningScheduleMessage.textContent = text ? "" : "Nenhuma entrada ou saída neste mês.";
+  elements.cleaningScheduleDialog.showModal();
+});
+document.querySelector("#close-cleaning-schedule").addEventListener("click", () => elements.cleaningScheduleDialog.close());
+document.querySelector("#copy-cleaning-schedule").addEventListener("click", async () => {
+  if (!elements.cleaningScheduleText.value) {
+    elements.cleaningScheduleMessage.textContent = "Não há conteúdo para copiar.";
+    return;
+  }
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Área de transferência indisponível.");
+    await navigator.clipboard.writeText(elements.cleaningScheduleText.value);
+    elements.cleaningScheduleMessage.textContent = "Conteúdo copiado.";
+  } catch (_error) {
+    elements.cleaningScheduleText.focus();
+    elements.cleaningScheduleText.select();
+    elements.cleaningScheduleMessage.textContent = "Não foi possível copiar automaticamente. Copie o texto selecionado manualmente.";
+  }
+});
 document.querySelector("#cleaning-rates-button").addEventListener("click", () => {
   renderCleaningRates();
   elements.cleaningRatesForm.reset();

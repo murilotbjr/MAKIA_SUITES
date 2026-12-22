@@ -54,3 +54,65 @@ test("valores anteriores ao histórico ficam indefinidos", () => {
   assert.equal(item.checked, true);
   assert.equal(item.price, null);
 });
+
+test("programação mensal ordena datas e marca apenas entradas com saída da mesma unidade", () => {
+  const reservations = [
+    { status: "OK", unit: "306A", checkOut: "2026-12-13", checkIn: "2026-12-01", adults: 2, children: 0 },
+    { status: "OK", unit: "109C", checkOut: "2026-12-13", checkIn: "2026-12-01", adults: 2, children: 0 },
+    { status: "OK", unit: "215D", checkOut: "2026-12-13", checkIn: "2026-12-01", adults: 2, children: 0 },
+    { status: "OK", unit: "306A", checkIn: "2026-12-13", checkOut: "2026-12-15", adults: 2, children: 1 },
+    { status: "OK", unit: "109C", checkIn: "2026-12-13", checkOut: "2026-12-15", adults: 3, children: 1 },
+    { status: "OK", unit: "215D", checkIn: "2026-12-15", checkOut: "2027-01-03", adults: 3, children: 0 },
+    { status: "CANCELADA", unit: "103C", checkIn: "2026-12-15", checkOut: "2026-12-16", adults: 2, children: 0 },
+    { status: "OK", unit: "-", checkIn: "2026-12-16", checkOut: "2026-12-17", adults: 2, children: 0 },
+  ];
+  assert.equal(model.monthlySchedule(reservations, ["306A", "103C", "109C", "215D"], "2026-12"),
+    `*terça-feira, 01/12*
+Saídas:
+—
+
+Entradas:
+• 306A - 2 pessoas
+• 109C - 2 pessoas
+• 215D - 2 pessoas
+
+*domingo, 13/12*
+Saídas:
+• 306A
+• 109C
+• 215D
+
+Entradas:
+• 306A - 3 pessoas (mesmo dia)
+• 109C - 4 pessoas (mesmo dia)
+
+*terça-feira, 15/12*
+Saídas:
+• 306A
+• 109C
+
+Entradas:
+• 215D - 3 pessoas`);
+});
+
+test("programação trata saída sem entrada e identifica quantidade desconhecida", () => {
+  const reservations = [
+    { status: "BLOQUEADO", unit: "306A", checkOut: "2026-02-01" },
+    { status: "REPASSADA", unit: "103C", checkIn: "2026-02-02", adults: null, children: 1 },
+  ];
+  assert.equal(model.monthlySchedule(reservations, ["306A", "103C"], "2026-02"),
+    `*domingo, 01/02*
+Saídas:
+• 306A
+
+Entradas:
+—
+
+*segunda-feira, 02/02*
+Saídas:
+—
+
+Entradas:
+• 103C - número de pessoas não informado`);
+  assert.equal(model.monthlySchedule(reservations, ["306A", "103C"], "2026-03"), "");
+});

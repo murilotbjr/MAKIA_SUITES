@@ -79,6 +79,13 @@ Quando faltar um preço, o total aparece como parcial.
 Preços e ajustes de limpeza são salvos somente no navegador e não são
 compartilhados automaticamente com outros dispositivos ou usuários.
 
+O botão **Exportar programação de limpezas do mês** abre um texto editável
+com as saídas e entradas das reservas do mês selecionado, de todas as unidades.
+Inclui reservas confirmadas, repassadas e bloqueios, mas não cancelamentos.
+Entradas no mesmo dia de uma saída da mesma unidade são identificadas no texto.
+A programação reflete as reservas, não os ajustes manuais dos checkboxes de
+limpeza. Depois de revisar, use **Copiar conteúdo** para compartilhá-la.
+
 ## Atualizar os dados
 
 O exportador usa apenas a biblioteca padrão do Python e lê diretamente o `.xlsx`:

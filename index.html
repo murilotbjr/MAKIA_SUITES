@@ -170,7 +170,10 @@
                 <p class="eyebrow">PROGRAMAÇÃO</p>
                 <h2>Limpezas e enxoval</h2>
               </div>
-              <button id="cleaning-rates-button" class="secondary-button" type="button">Valores por período</button>
+              <div class="cleanings-actions">
+                <button id="cleaning-schedule-button" class="secondary-button" type="button" disabled>Exportar programação de limpezas do mês</button>
+                <button id="cleaning-rates-button" class="secondary-button" type="button">Valores por período</button>
+              </div>
             </div>
             <p class="result-count">Mês selecionado acima, para todas as unidades. Os filtros de unidade e período personalizado não alteram esta tabela.</p>
             <p class="result-count">Check-outs geram serviços automaticamente; ajustes manuais e serviços avulsos importados são preservados.</p>
@@ -206,6 +209,19 @@
       </footer>
     </div>
 
+    <dialog id="cleaning-schedule-dialog" class="reservation-dialog reservation-edit-dialog" aria-labelledby="cleaning-schedule-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">PROGRAMAÇÃO MENSAL</p><h2 id="cleaning-schedule-title">Exportar programação</h2></div>
+        <button id="close-cleaning-schedule" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <p class="dialog-subtitle">Revise ou edite o texto antes de copiar. A programação considera todas as unidades e os check-ins e check-outs das reservas do mês selecionado.</p>
+      <label class="edit-field">
+        <span>Programação de limpezas</span>
+        <textarea id="cleaning-schedule-text" class="cleaning-schedule-text" rows="16"></textarea>
+      </label>
+      <p id="cleaning-schedule-message" class="result-count" role="status" aria-live="polite"></p>
+      <div class="edit-actions"><button id="copy-cleaning-schedule" class="primary-button" type="button">Copiar conteúdo</button></div>
+    </dialog>
     <dialog id="cleaning-rates-dialog" class="reservation-dialog reservation-edit-dialog">
       <div class="dialog-heading">
         <div><p class="eyebrow">LIMPEZAS E ENXOVAL</p><h2>Valores por período</h2></div>

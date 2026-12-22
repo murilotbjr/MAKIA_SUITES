@@ -31,13 +31,59 @@ const cleaningModel = (() => {
     return result.sort((a, b) => a.start.localeCompare(b.start));
   }
 
+  function isScheduled(reservation) {
+    return ["OK", "BLOQUEADO", "REPASSADA"].includes(reservation.status);
+  }
+
   function checkoutKeys(reservations) {
     return new Set(reservations
       .filter((reservation) => (
-        ["OK", "BLOQUEADO", "REPASSADA"].includes(reservation.status)
-        && reservation.checkOut && reservation.unit
+        isScheduled(reservation) && reservation.checkOut && reservation.unit
       ))
       .map((reservation) => `${reservation.checkOut}|${reservation.unit}`));
+  }
+
+  function monthlySchedule(reservations, units, month) {
+    const days = new Map();
+    const knownUnits = new Set(units);
+    for (const reservation of reservations) {
+      if (!isScheduled(reservation) || !knownUnits.has(reservation.unit)) continue;
+      for (const [field, section] of [["checkOut", "departures"], ["checkIn", "arrivals"]]) {
+        const date = reservation[field];
+        if (!date || date.slice(0, 7) !== month) continue;
+        if (!days.has(date)) days.set(date, { departures: new Set(), arrivals: [] });
+        const day = days.get(date);
+        if (section === "departures") day.departures.add(reservation.unit);
+        else day.arrivals.push(reservation);
+      }
+    }
+
+    return [...days.keys()].sort().map((date) => {
+      const { departures, arrivals } = days.get(date);
+      const dayName = new Intl.DateTimeFormat("pt-BR", {
+        weekday: "long", timeZone: "UTC",
+      }).format(new Date(`${date}T12:00:00Z`));
+      const title = `*${dayName}, ${date.slice(8, 10)}/${date.slice(5, 7)}*`;
+      const outgoing = units.filter((unit) => departures.has(unit)).map((unit) => `• ${unit}`);
+      arrivals.sort((a, b) => units.indexOf(a.unit) - units.indexOf(b.unit));
+      const incoming = arrivals.map((reservation) => {
+        const { adults, children } = reservation;
+        const total = Number(adults) + Number(children);
+        const guests = adults == null || children == null
+          ? "número de pessoas não informado"
+          : `${total} ${total === 1 ? "pessoa" : "pessoas"}`;
+        const sameDay = departures.has(reservation.unit) ? " (mesmo dia)" : "";
+        return `• ${reservation.unit} - ${guests}${sameDay}`;
+      });
+      return [
+        title,
+        "Saídas:",
+        ...(outgoing.length ? outgoing : ["—"]),
+        "",
+        "Entradas:",
+        ...(incoming.length ? incoming : ["—"]),
+      ].join("\n");
+    }).join("\n\n");
   }
 
   function importedExtras(records, reservations) {
@@ -64,7 +110,7 @@ const cleaningModel = (() => {
     return { checked, price, customized: saved.price != null };
   }
 
-  return { defaultRates, replaceRates, checkoutKeys, importedExtras, serviceState };
+  return { defaultRates, replaceRates, checkoutKeys, monthlySchedule, importedExtras, serviceState };
 })();
 
 if (typeof module !== "undefined") module.exports = cleaningModel;
