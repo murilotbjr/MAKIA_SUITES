@@ -1314,6 +1314,14 @@ h1 {
   padding: 22px;
 }
 
+.cleanings-card .table-wrap {
+  margin-top: 8px;
+}
+
+.cleanings-card tbody td {
+  height: 42px;
+}
+
 .list-heading {
   align-items: end;
   margin-bottom: 15px;

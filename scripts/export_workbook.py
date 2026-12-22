@@ -108,13 +108,13 @@ def read_workbook(path):
         sheets = {}
         for sheet in workbook.find(f"{{{MAIN_NS}}}sheets"):
             name = sheet.attrib["name"]
-            if name in ("DADOS RESERVAS", "CALENDÁRIO"):
+            if name in ("DADOS RESERVAS", "LIMPEZAS", "CALENDÁRIO"):
                 relation_id = sheet.attrib[f"{{{REL_NS}}}id"]
                 sheets[name] = read_sheet(
                     archive, relationship_targets[relation_id], shared_strings
                 )
 
-    missing = {"DADOS RESERVAS", "CALENDÁRIO"} - sheets.keys()
+    missing = {"DADOS RESERVAS", "LIMPEZAS", "CALENDÁRIO"} - sheets.keys()
     if missing:
         raise ValueError(f"Abas não encontradas: {', '.join(sorted(missing))}")
     return sheets
@@ -181,6 +181,28 @@ def export_reservations(rows):
             }
         )
     return reservations
+
+
+def export_cleanings(rows):
+    cleanings = []
+    units = ("306A", "103C", "109C", "215D")
+    for row in rows:
+        date_value = excel_date(value(row, 2))
+        if not date_value:
+            continue
+        amount = numeric(value(row, 11))
+        for index, unit in enumerate(units):
+            cleaning = str(value(row, 3 + index) or "").strip() == "1"
+            laundry = str(value(row, 7 + index) or "").strip() == "1"
+            if cleaning or laundry:
+                cleanings.append({
+                    "date": date_value,
+                    "unit": unit,
+                    "cleaning": cleaning,
+                    "laundry": laundry,
+                    "value": amount,
+                })
+    return cleanings
 
 
 def export_calendar_blocks(rows):
@@ -278,10 +300,12 @@ def main():
             block for block in calendar_blocks
             if block["id"] not in existing_block_ids
         )
+        cleanings = export_cleanings(sheets["LIMPEZAS"])
         dataset = {
             "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "units": list(UNITS),
             "reservations": reservations,
+            "cleanings": cleanings,
         }
         args.output.write_text(
             json.dumps(dataset, ensure_ascii=False, separators=(",", ":")) + "\n",
@@ -292,7 +316,8 @@ def main():
         return 1
 
     print(
-        f"Exportadas {len(reservations)} reservas/bloqueios para {args.output}"
+        f"Exportadas {len(reservations)} reservas/bloqueios e "
+        f"{len(cleanings)} registros de limpeza para {args.output}"
     )
     return 0
 

@@ -48,6 +48,10 @@ const elements = {
   columnSelector: document.querySelector("#column-selector"),
   calendarView: document.querySelector("#calendar-view"),
   reservationsView: document.querySelector("#reservations-view"),
+  cleaningsView: document.querySelector("#cleanings-view"),
+  cleaningsSearch: document.querySelector("#cleanings-search"),
+  cleaningsCount: document.querySelector("#cleanings-count"),
+  cleaningsRows: document.querySelector("#cleanings-rows"),
   loadError: document.querySelector("#load-error"),
   dialog: document.querySelector("#reservation-dialog"),
   dialogGuest: document.querySelector("#dialog-guest"),
@@ -876,6 +880,45 @@ function renderReservations() {
   }
 }
 
+function renderCleanings() {
+  if (!dataset?.cleanings) return;
+  const period = activePeriod();
+  const unit = selectedUnit();
+  const query = (elements.cleaningsSearch?.value || "").trim().toLocaleLowerCase("pt-BR");
+  const records = dataset.cleanings
+    .filter((record) => (
+      record.date >= period.start
+      && record.date <= period.end
+      && (unit === "all" || record.unit === unit)
+      && `${record.date} ${record.unit}`.toLocaleLowerCase("pt-BR").includes(query)
+    ))
+    .sort((left, right) => (
+      left.date.localeCompare(right.date)
+      || left.unit.localeCompare(right.unit)
+    ));
+
+  elements.cleaningsRows.replaceChildren();
+  elements.cleaningsCount.textContent = `${records.length} ${records.length === 1 ? "registro" : "registros"} no período`;
+  if (!records.length) {
+    const row = makeElement("tr");
+    const cell = makeElement("td", "empty-row", "Nenhuma limpeza encontrada neste período.");
+    cell.colSpan = 5;
+    row.append(cell);
+    elements.cleaningsRows.append(row);
+    return;
+  }
+
+  for (const record of records) {
+    const row = makeElement("tr");
+    row.append(makeElement("td", "", formatDate(record.date)));
+    row.append(makeElement("td", "", record.unit));
+    row.append(makeElement("td", "", record.cleaning ? "Sim" : "—"));
+    row.append(makeElement("td", "", record.laundry ? "Sim" : "—"));
+    row.append(makeElement("td", "numeric", formatCurrency(record.value)));
+    elements.cleaningsRows.append(row);
+  }
+}
+
 function reservationColumnText(reservation, column) {
   const value = reservation[column.key];
   if (column.key === "guests") {
@@ -1377,6 +1420,7 @@ function renderAll() {
   renderCalendar();
   renderSelectedDate();
   renderReservations();
+  if (!elements.cleaningsView.hidden) renderCleanings();
 }
 
 function changeMonth(offset) {
@@ -1391,6 +1435,8 @@ function setActiveView(view) {
   activeView = view;
   elements.calendarView.hidden = view !== "calendar";
   elements.reservationsView.hidden = view !== "reservations";
+  elements.cleaningsView.hidden = view !== "cleanings";
+  if (view === "cleanings") renderCleanings();
   for (const button of document.querySelectorAll(".tab-button")) {
     const isActive = button.dataset.view === view;
     button.classList.toggle("is-active", isActive);
@@ -1475,6 +1521,7 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
+elements.cleaningsSearch?.addEventListener("input", renderCleanings);
 elements.newReservationButton.addEventListener("click", () => {
   const form = document.querySelector("#new-reservation-form");
   form.reset();
