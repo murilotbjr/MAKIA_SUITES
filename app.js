@@ -15,6 +15,7 @@ const statusLabels = {
   CANCELADA: "Cancelada",
   CANCELADO: "Cancelada",
   REPASSADA: "Repassada",
+  BLOQUEADO: "Bloqueado",
   "": "Sem status",
 };
 
@@ -162,7 +163,12 @@ function overlapsMonth(reservation, year, month) {
 
 function reservationsForDate(day, unit) {
   return dataset.reservations.filter((reservation) => {
-    if (!isConfirmed(reservation) || !reservation.checkIn || !reservation.checkOut) {
+    if (
+      reservation.status !== "OK"
+      && reservation.status !== "BLOQUEADO"
+      || !reservation.checkIn
+      || !reservation.checkOut
+    ) {
       return false;
     }
     return reservation.unit === unit
@@ -260,11 +266,13 @@ function reservationsInCurrentScope() {
 }
 function unitStatus(day, unit) {
   const bookings = reservationsForDate(day, unit);
+  const blocked = bookings.find((reservation) => reservation.status === "BLOQUEADO");
+  if (blocked) return { state: "blocked", rate: null };
   if (bookings.length > 0) {
     return { state: "reserved", rate: bookings[0].price ?? null };
   }
 
-  const blocked = dataset.reservations.some((reservation) => (
+  const legacyBlocked = dataset.reservations.some((reservation) => (
     reservation.unit === unit
     && ["BLOQUEADA", "BLOQUEADO", "BLOQUEIO"].includes(reservation.status)
     && reservation.checkIn
@@ -272,7 +280,7 @@ function unitStatus(day, unit) {
     && reservation.checkIn <= day
     && day < reservation.checkOut
   ));
-  if (blocked) return { state: "blocked", rate: null };
+  if (legacyBlocked) return { state: "blocked", rate: null };
 
   return { state: "free", rate: null };
 }
@@ -280,12 +288,14 @@ function unitStatus(day, unit) {
 function displayState(day, unit) {
   const status = unitStatus(day, unit);
   const hasBooking = reservationsForDate(day, unit).length > 0;
-  return hasBooking && status.state !== "reserved" ? "conflict" : status.state;
+  if (status.state === "blocked" || status.state === "reserved") return status.state;
+  return hasBooking ? "conflict" : status.state;
 }
 
 function calendarStatusLabel(day, unit) {
   const status = unitStatus(day, unit);
   const bookings = reservationsForDate(day, unit);
+  if (status.state === "blocked") return "Bloqueado";
   if (bookings.length > 0 && status.state !== "reserved") {
     return `${stateLabels.conflict} · ${bookings[0].guest || "Reserva"}`;
   }
@@ -299,7 +309,7 @@ function reservationsForUnitPeriod(unit, start, end) {
   return dataset.reservations
     .filter((reservation) => (
       reservation.unit === unit
-      && isConfirmed(reservation)
+      && (reservation.status === "OK" || reservation.status === "BLOQUEADO")
       && overlapsPeriod(reservation, start, end)
     ))
     .sort((left, right) => (
@@ -905,7 +915,7 @@ function openReservationEditor(reservation) {
     } else if (column.key === "status" || column.key === "paymentStatus") {
       input = makeElement("select", "");
       const statusOptions = column.key === "status"
-        ? ["OK", "CANCELADA", "CANCELADO", "REPASSADA"]
+        ? ["OK", "CANCELADA", "CANCELADO", "REPASSADA", "BLOQUEADO"]
         : ["RECEBIDO", "PENDENTE", "-"];
       for (const optionValue of statusOptions) {
         input.append(new Option(statusLabels[optionValue] || optionValue, optionValue));
@@ -957,6 +967,7 @@ function calculateReservationFields(reservation) {
   reservation.check = Number(reservation.receivedAmount || 0) - Number(reservation.net || 0);
   reservation.paymentStatus = reservation.status === "CANCELADA"
     || reservation.status === "CANCELADO"
+    || reservation.status === "BLOQUEADO"
     || !reservation.status
       ? "-"
       : reservation.check >= 0
@@ -982,7 +993,7 @@ function findReservationConflict(unit, checkIn, checkOut, ignoredId = null) {
   return dataset.reservations.find((reservation) => (
     reservation.id !== ignoredId
     && reservation.unit === unit
-    && ["OK", "REPASSADA"].includes(reservation.status)
+    && ["OK", "REPASSADA", "BLOQUEADO"].includes(reservation.status)
     && reservation.checkIn
     && reservation.checkOut
     && checkIn < reservation.checkOut
@@ -1506,7 +1517,7 @@ document.querySelector("#new-reservation-form").addEventListener("submit", (even
   }
 
   const status = formData.get("status");
-  if (status === "OK" || status === "REPASSADA") {
+  if (["OK", "REPASSADA", "BLOQUEADO"].includes(status)) {
     const conflict = findReservationConflict(unit, checkIn, checkOut);
     if (conflict) {
       errorElement.textContent =
@@ -1555,6 +1566,20 @@ document.querySelector("#new-reservation-form").addEventListener("submit", (even
 });
 elements.reservationPeriodMode?.addEventListener("change", () => {
   renderReservations();
+});
+const newReservationForm = document.querySelector("#new-reservation-form");
+newReservationForm.elements.status.addEventListener("change", () => {
+  if (newReservationForm.elements.status.value === "BLOQUEADO") {
+    if (!newReservationForm.elements.guest.value) {
+      newReservationForm.elements.guest.value = "Bloqueio Proprietário";
+    }
+    newReservationForm.elements.adults.value = "5";
+    newReservationForm.elements.children.value = "0";
+    newReservationForm.elements.price.value = "0";
+    newReservationForm.elements.commission.value = "0";
+    newReservationForm.elements.cleaningFee.value = "0";
+    newReservationForm.elements.source.value = "Direto";
+  }
 });
 elements.columnSelectorButton.addEventListener("click", () => {
   const isHidden = elements.columnSelector.hidden;

@@ -45,6 +45,12 @@ Excel por meio do botão Exportar planilha. GitHub Pages não possui acesso ao
 arquivo `.xlsx` local e, por segurança, não grava diretamente na planilha;
 o CSV pode ser usado para atualizar a aba DADOS RESERVAS.
 
+Ao selecionar status BLOQUEADO no cadastro, o portal padroniza
+Hóspede Principal como “Bloqueio Proprietário”, 5 adultos, preço/comissão zero
+e fonte Direto. Os bloqueios existentes da aba CALENDÁRIO da planilha são
+importados para a aba Reservas como registros BLOQUEADO e também aparecem no
+Calendário.
+
 Nos filtros da tabela, o funil fica dentro do próprio cabeçalho da coluna.
 Nas colunas de datas, o menu permite navegar por ano, mês e dia. Nas demais
 colunas, o filtro usa uma lista pesquisável de valores distintos.

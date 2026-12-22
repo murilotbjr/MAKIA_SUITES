@@ -108,13 +108,13 @@ def read_workbook(path):
         sheets = {}
         for sheet in workbook.find(f"{{{MAIN_NS}}}sheets"):
             name = sheet.attrib["name"]
-            if name == "DADOS RESERVAS":
+            if name in ("DADOS RESERVAS", "CALENDÁRIO"):
                 relation_id = sheet.attrib[f"{{{REL_NS}}}id"]
                 sheets[name] = read_sheet(
                     archive, relationship_targets[relation_id], shared_strings
                 )
 
-    missing = {"DADOS RESERVAS"} - sheets.keys()
+    missing = {"DADOS RESERVAS", "CALENDÁRIO"} - sheets.keys()
     if missing:
         raise ValueError(f"Abas não encontradas: {', '.join(sorted(missing))}")
     return sheets
@@ -183,6 +183,74 @@ def export_reservations(rows):
     return reservations
 
 
+def export_calendar_blocks(rows):
+    dated_rows = []
+    for index, row in enumerate(rows):
+        dates = [excel_date(value(row, column)) for column in range(3, 10)]
+        if any(day is None for day in dates):
+            continue
+        parsed = [date.fromisoformat(day) for day in dates]
+        if all((parsed[index] - parsed[index - 1]).days == 1 for index in range(1, 7)):
+            dated_rows.append((index, dates))
+
+    blocked_days = {unit: set() for unit in UNITS}
+    for position, (row_index, dates) in enumerate(dated_rows):
+        next_index = dated_rows[position + 1][0] if position + 1 < len(dated_rows) else len(rows)
+        unit_rows = {
+            text(value(candidate, 1)): candidate
+            for candidate in rows[row_index + 1:next_index]
+            if text(value(candidate, 1)) in UNITS
+        }
+        for unit, unit_row in unit_rows.items():
+            for day_index, day in enumerate(dates):
+                cell = str(value(unit_row, day_index + 3) or "").strip().lower()
+                if cell == "b":
+                    blocked_days[unit].add(day)
+
+    blocks = []
+    for unit in UNITS:
+        days = sorted(blocked_days[unit])
+        intervals = []
+        for day in days:
+            parsed_day = date.fromisoformat(day)
+            if not intervals or parsed_day - intervals[-1][1] != timedelta(days=1):
+                intervals.append([parsed_day, parsed_day])
+            else:
+                intervals[-1][1] = parsed_day
+        for start, end in intervals:
+            check_out = (end + timedelta(days=1)).isoformat()
+            blocks.append({
+                "id": f"block-calendar-{unit}-{start.isoformat()}",
+                "sheetRow": None,
+                "guest": "Bloqueio Proprietário",
+                "checkIn": start.isoformat(),
+                "checkOut": check_out,
+                "adults": 5,
+                "children": 0,
+                "nights": (end - start).days + 1,
+                "reservationDate": start.isoformat(),
+                "status": "BLOQUEADO",
+                "unit": unit,
+                "price": 0,
+                "commission": 0,
+                "cleaningFee": 0,
+                "net": 0,
+                "notes": "Bloqueio proprietário importado do calendário",
+                "source": "Direto",
+                "expectedPayment": None,
+                "receivedAmount": None,
+                "paymentStatus": "-",
+                "month": f"{end.month}_{end.year}",
+                "support": "",
+                "date": None,
+                "check": 0,
+                "distribution": None,
+                "checkText": "",
+                "isCalendarBlock": True,
+            })
+    return blocks
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -204,6 +272,12 @@ def main():
     try:
         sheets = read_workbook(args.workbook)
         reservations = export_reservations(sheets["DADOS RESERVAS"])
+        calendar_blocks = export_calendar_blocks(sheets["CALENDÁRIO"])
+        existing_block_ids = {reservation["id"] for reservation in reservations}
+        reservations.extend(
+            block for block in calendar_blocks
+            if block["id"] not in existing_block_ids
+        )
         dataset = {
             "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "units": list(UNITS),
@@ -218,7 +292,7 @@ def main():
         return 1
 
     print(
-        f"Exportadas {len(reservations)} reservas para {args.output}"
+        f"Exportadas {len(reservations)} reservas/bloqueios para {args.output}"
     )
     return 0
 
