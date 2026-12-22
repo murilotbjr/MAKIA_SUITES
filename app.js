@@ -49,9 +49,15 @@ const elements = {
   calendarView: document.querySelector("#calendar-view"),
   reservationsView: document.querySelector("#reservations-view"),
   cleaningsView: document.querySelector("#cleanings-view"),
-  cleaningsSearch: document.querySelector("#cleanings-search"),
   cleaningsCount: document.querySelector("#cleanings-count"),
   cleaningsRows: document.querySelector("#cleanings-rows"),
+  cleaningsTotal: document.querySelector("#cleanings-total"),
+  cleaningsWarning: document.querySelector("#cleanings-warning"),
+  cleaningRatesDialog: document.querySelector("#cleaning-rates-dialog"),
+  cleaningRatesForm: document.querySelector("#cleaning-rates-form"),
+  cleaningRatesRows: document.querySelector("#cleaning-rates-rows"),
+  cleaningPriceDialog: document.querySelector("#cleaning-price-dialog"),
+  cleaningPriceForm: document.querySelector("#cleaning-price-form"),
   loadError: document.querySelector("#load-error"),
   dialog: document.querySelector("#reservation-dialog"),
   dialogGuest: document.querySelector("#dialog-guest"),
@@ -69,6 +75,10 @@ let dataset;
 let selectedDate;
 let activeView = "calendar";
 let activeCalendarFormat = "timeline";
+const cleaningStorageKey = "makia-cleanings-v1";
+let cleaningSettings = { rates: cleaningModel.defaultRates, overrides: {} };
+let importedCleaningExtras = new Set();
+let editingCleaningKey = "";
 
 function localDate(isoDate) {
   return new Date(`${isoDate}T12:00:00`);
@@ -881,41 +891,95 @@ function renderReservations() {
 }
 
 function renderCleanings() {
-  if (!dataset?.cleanings) return;
-  const period = activePeriod();
-  const unit = selectedUnit();
-  const query = (elements.cleaningsSearch?.value || "").trim().toLocaleLowerCase("pt-BR");
-  const records = dataset.cleanings
-    .filter((record) => (
-      record.date >= period.start
-      && record.date <= period.end
-      && (unit === "all" || record.unit === unit)
-      && `${record.date} ${record.unit}`.toLocaleLowerCase("pt-BR").includes(query)
-    ))
-    .sort((left, right) => (
-      left.date.localeCompare(right.date)
-      || left.unit.localeCompare(right.unit)
-    ));
-
+  if (!dataset) return;
+  const { year, month } = selectedMonthParts();
+  const start = isoDate(new Date(year, month, 1, 12));
+  const end = isoDate(new Date(year, month + 1, 0, 12));
+  const dates = datesBetween(start, end);
+  const checkouts = cleaningModel.checkoutKeys(dataset.reservations);
+  let totalCents = 0;
+  let missingPrices = 0;
   elements.cleaningsRows.replaceChildren();
-  elements.cleaningsCount.textContent = `${records.length} ${records.length === 1 ? "registro" : "registros"} no período`;
-  if (!records.length) {
-    const row = makeElement("tr");
-    const cell = makeElement("td", "empty-row", "Nenhuma limpeza encontrada neste período.");
-    cell.colSpan = 5;
-    row.append(cell);
-    elements.cleaningsRows.append(row);
-    return;
-  }
+  elements.cleaningsCount.textContent = `${dates.length} dias em ${monthNames[month]} de ${year}`;
 
-  for (const record of records) {
+  for (const date of dates) {
     const row = makeElement("tr");
-    row.append(makeElement("td", "", formatDate(record.date)));
-    row.append(makeElement("td", "", record.unit));
-    row.append(makeElement("td", "", record.cleaning ? "Sim" : "—"));
-    row.append(makeElement("td", "", record.laundry ? "Sim" : "—"));
-    row.append(makeElement("td", "numeric", formatCurrency(record.value)));
+    row.append(makeElement("td", "", formatDate(date)));
+    let rowCents = 0;
+    let rowMissingPrices = 0;
+    for (const service of ["cleaning", "laundry"]) {
+      for (const unit of dataset.units) {
+        const key = `${date}|${unit}|${service}`;
+        const item = cleaningModel.serviceState(
+          date, unit, service, checkouts, importedCleaningExtras,
+          cleaningSettings.overrides, cleaningSettings.rates,
+        );
+        if (item.checked) {
+          if (item.price === null) {
+            rowMissingPrices += 1;
+          } else {
+            rowCents += Math.round(item.price * 100);
+          }
+        }
+        const cell = makeElement("td", "cleaning-service-cell");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = item.checked;
+        const serviceLabel = service === "cleaning" ? "Limpeza" : "Lavagem de enxoval";
+        checkbox.setAttribute("aria-label", `${serviceLabel} ${unit}, ${formatDate(date)}`);
+        checkbox.addEventListener("change", () => {
+          const overrides = { ...cleaningSettings.overrides };
+          overrides[key] = { ...overrides[key], checked: checkbox.checked };
+          if (saveCleaningSettings({ ...cleaningSettings, overrides })) renderCleanings();
+          else checkbox.checked = !checkbox.checked;
+        });
+        const edit = makeElement("button", "cleaning-price-button", item.customized ? "✎*" : "✎");
+        edit.type = "button";
+        edit.setAttribute("aria-label", `Editar valor de ${serviceLabel.toLowerCase()} ${unit}, ${formatDate(date)}`);
+        edit.title = item.price === null ? "Valor não definido" : formatCurrency(item.price);
+        edit.addEventListener("click", () => {
+          editingCleaningKey = key;
+          document.querySelector("#cleaning-price-title").textContent = `${serviceLabel} · ${unit} · ${formatDate(date)}`;
+          elements.cleaningPriceForm.elements.price.value = item.customized ? item.price : "";
+          elements.cleaningPriceDialog.showModal();
+        });
+        cell.append(checkbox, edit);
+        row.append(cell);
+      }
+    }
+    const total = makeElement("td", "numeric", `${formatCurrency(rowCents / 100)}${rowMissingPrices ? " *" : ""}`);
+    row.append(total);
     elements.cleaningsRows.append(row);
+    totalCents += rowCents;
+    missingPrices += rowMissingPrices;
+  }
+  elements.cleaningsTotal.textContent = `${formatCurrency(totalCents / 100)}${missingPrices ? " (parcial)" : ""}`;
+  elements.cleaningsWarning.hidden = !missingPrices;
+  elements.cleaningsWarning.textContent = missingPrices
+    ? `* ${missingPrices} serviço(s) sem valor definido não foram incluídos no total. Cadastre um valor por período ou avulso.`
+    : "";
+}
+
+function saveCleaningSettings(settings) {
+  try {
+    localStorage.setItem(cleaningStorageKey, JSON.stringify(settings));
+    cleaningSettings = settings;
+    return true;
+  } catch (error) {
+    alert(`Não foi possível salvar as alterações de limpeza neste navegador: ${error.message}`);
+    return false;
+  }
+}
+
+function renderCleaningRates() {
+  elements.cleaningRatesRows.replaceChildren();
+  for (const rate of cleaningSettings.rates) {
+    const row = makeElement("tr");
+    for (const value of [
+      formatDate(rate.start), rate.end ? formatDate(rate.end) : "Sem data final",
+      formatCurrency(rate.cleaning), formatCurrency(rate.laundry),
+    ]) row.append(makeElement("td", "", value));
+    elements.cleaningRatesRows.append(row);
   }
 }
 
@@ -1464,6 +1528,15 @@ async function initialize() {
     if (!Array.isArray(dataset.units) || !Array.isArray(dataset.reservations)) {
       throw new Error("O arquivo de dados está incompleto ou em formato inválido.");
     }
+    importedCleaningExtras = cleaningModel.importedExtras(dataset.cleanings || [], dataset.reservations);
+    const savedCleanings = localStorage.getItem(cleaningStorageKey);
+    if (savedCleanings) {
+      const settings = JSON.parse(savedCleanings);
+      if (!Array.isArray(settings.rates) || !settings.overrides || typeof settings.overrides !== "object") {
+        throw new Error("Os ajustes de limpeza salvos neste navegador estão em formato inválido.");
+      }
+      cleaningSettings = settings;
+    }
     try {
       const savedOverrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
       for (const reservation of dataset.reservations) {
@@ -1521,7 +1594,52 @@ elements.monthPicker.addEventListener("change", () => {
 elements.previousMonth.addEventListener("click", () => changeMonth(-1));
 elements.nextMonth.addEventListener("click", () => changeMonth(1));
 elements.reservationSearch.addEventListener("input", renderReservations);
-elements.cleaningsSearch?.addEventListener("input", renderCleanings);
+document.querySelector("#cleaning-rates-button").addEventListener("click", () => {
+  renderCleaningRates();
+  elements.cleaningRatesForm.reset();
+  elements.cleaningRatesForm.elements.start.value = `${elements.monthPicker.value}-01`;
+  document.querySelector("#cleaning-rates-error").hidden = true;
+  elements.cleaningRatesDialog.showModal();
+});
+document.querySelector("#close-cleaning-rates").addEventListener("click", () => elements.cleaningRatesDialog.close());
+elements.cleaningRatesForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = elements.cleaningRatesForm;
+  const start = form.elements.start.value;
+  const end = form.elements.end.value || null;
+  const error = document.querySelector("#cleaning-rates-error");
+  if (end && end < start) {
+    error.textContent = "A data final deve ser igual ou posterior à inicial.";
+    error.hidden = false;
+    return;
+  }
+  const replacement = {
+    start, end,
+    cleaning: Number(form.elements.cleaning.value),
+    laundry: Number(form.elements.laundry.value),
+  };
+  const rates = cleaningModel.replaceRates(cleaningSettings.rates, replacement);
+  if (saveCleaningSettings({ ...cleaningSettings, rates })) {
+    error.hidden = true;
+    renderCleaningRates();
+    renderCleanings();
+  }
+});
+document.querySelector("#close-cleaning-price").addEventListener("click", () => elements.cleaningPriceDialog.close());
+elements.cleaningPriceForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const value = elements.cleaningPriceForm.elements.price.value;
+  const overrides = { ...cleaningSettings.overrides };
+  const entry = { ...overrides[editingCleaningKey] };
+  if (value === "") delete entry.price;
+  else entry.price = Number(value);
+  if (Object.keys(entry).length) overrides[editingCleaningKey] = entry;
+  else delete overrides[editingCleaningKey];
+  if (saveCleaningSettings({ ...cleaningSettings, overrides })) {
+    elements.cleaningPriceDialog.close();
+    renderCleanings();
+  }
+});
 elements.newReservationButton.addEventListener("click", () => {
   const form = document.querySelector("#new-reservation-form");
   form.reset();

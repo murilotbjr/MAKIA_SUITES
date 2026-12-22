@@ -1322,6 +1322,39 @@ h1 {
   height: 42px;
 }
 
+.cleanings-total {
+  color: var(--green-dark);
+  font-size: 15px;
+}
+
+.cleanings-table th:not(:first-child),
+.cleaning-service-cell {
+  text-align: center;
+}
+
+.cleanings-table th.numeric {
+  text-align: right;
+}
+
+.cleaning-service-cell input {
+  accent-color: var(--green);
+  vertical-align: middle;
+}
+
+.cleaning-price-button {
+  margin-left: 5px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--green-dark);
+}
+
+.cleaning-price-button:hover,
+.cleaning-price-button:focus-visible {
+  background: var(--green-soft);
+}
+
 .list-heading {
   align-items: end;
   margin-bottom: 15px;

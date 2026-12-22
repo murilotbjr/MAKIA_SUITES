@@ -58,6 +58,27 @@ colunas, o filtro usa uma lista pesquisável de valores distintos.
 No modo mensal, as reservas usam as mesmas cores por origem da lista em
 cronograma e aparecem como barras contínuas com o nome do hóspede e a unidade.
 
+Na aba Limpezas, cada dia do mês selecionado aparece para as quatro unidades,
+independentemente dos filtros de unidade e período personalizado. Check-outs
+de reservas confirmadas, repassadas ou bloqueios marcam automaticamente os
+dois serviços; cancelamentos não os geram. Serviços avulsos importados da
+planilha que não correspondiam a um check-out original também são preservados.
+Os checkboxes permitem ajustes manuais, que têm prioridade sobre a programação
+automática mesmo após alterações nas reservas.
+
+O botão **Valores por período** permite consultar e substituir os preços dos
+serviços por intervalo, inclusive com data final em aberto. Foram importados os
+valores das fórmulas da planilha: R$ 70/50 em janeiro de 2024, R$ 60/50 de
+fevereiro de 2024 a julho de 2025, R$ 60/60 de agosto de 2025 a setembro de
+2026 e R$ 65/65 a partir de outubro de 2026 (limpeza/enxoval). O lápis ao lado
+de cada checkbox define um valor avulso para aquela data, unidade e serviço;
+deixe-o vazio para voltar ao valor do período. Os totais são recalculados a
+partir dos serviços marcados e podem divergir de valores pontuais da planilha.
+Quando faltar um preço, o total aparece como parcial.
+
+Preços e ajustes de limpeza são salvos somente no navegador e não são
+compartilhados automaticamente com outros dispositivos ou usuários.
+
 ## Atualizar os dados
 
 O exportador usa apenas a biblioteca padrão do Python e lê diretamente o `.xlsx`:
@@ -72,7 +93,7 @@ arquivo e publique a alteração junto com o site.
 
 ## Publicar no GitHub Pages
 
-1. Envie `index.html`, `styles.css`, `app.js`, `data.json`, o arquivo
+1. Envie `index.html`, `styles.css`, `app.js`, `cleanings.js`, `data.json`, o arquivo
    `LOGO_MAKIA_SUITES-02 (1).png` e
    `.github/workflows/pages.yml` para o repositório.
 2. Em **Settings → Pages**, selecione **GitHub Actions** como origem.

@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <script src="cleanings.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -166,24 +167,28 @@
           <div class="list-card cleanings-card">
             <div class="list-heading">
               <div>
-                <p class="eyebrow">PROGRAMação</p>
+                <p class="eyebrow">PROGRAMAÇÃO</p>
                 <h2>Limpezas e enxoval</h2>
               </div>
-              <label class="search-control">
-                <span class="visually-hidden">Buscar limpeza</span>
-                <input id="cleanings-search" type="search" placeholder="Buscar unidade ou data">
-              </label>
+              <button id="cleaning-rates-button" class="secondary-button" type="button">Valores por período</button>
             </div>
+            <p class="result-count">Mês selecionado acima, para todas as unidades. Os filtros de unidade e período personalizado não alteram esta tabela.</p>
+            <p class="result-count">Check-outs geram serviços automaticamente; ajustes manuais e serviços avulsos importados são preservados.</p>
             <p class="result-count" id="cleanings-count" aria-live="polite"></p>
+            <p class="cleanings-total">Total do mês: <strong id="cleanings-total">—</strong></p>
+            <p id="cleanings-warning" class="new-reservation-error" role="status" hidden></p>
             <div class="table-wrap">
-              <table>
+              <table class="cleanings-table">
                 <thead>
                   <tr>
-                    <th>Data</th>
-                    <th>Unidade</th>
-                    <th>Limpeza</th>
-                    <th>Lavagem de enxoval</th>
-                    <th class="numeric">Valor</th>
+                    <th rowspan="2" scope="col">Data</th>
+                    <th colspan="4" scope="colgroup">Limpeza</th>
+                    <th colspan="4" scope="colgroup">Lavagem de enxoval</th>
+                    <th rowspan="2" scope="col" class="numeric">Total do dia</th>
+                  </tr>
+                  <tr>
+                    <th scope="col">306A</th><th scope="col">103C</th><th scope="col">109C</th><th scope="col">215D</th>
+                    <th scope="col">306A</th><th scope="col">103C</th><th scope="col">109C</th><th scope="col">215D</th>
                   </tr>
                 </thead>
                 <tbody id="cleanings-rows"></tbody>
@@ -201,6 +206,35 @@
       </footer>
     </div>
 
+    <dialog id="cleaning-rates-dialog" class="reservation-dialog reservation-edit-dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">LIMPEZAS E ENXOVAL</p><h2>Valores por período</h2></div>
+        <button id="close-cleaning-rates" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <p class="dialog-subtitle">O novo intervalo substitui os valores anteriores somente nas datas informadas. Sem data final, vale por tempo indeterminado.</p>
+      <div class="table-wrap"><table><thead><tr><th>De</th><th>Até</th><th>Limpeza</th><th>Enxoval</th></tr></thead><tbody id="cleaning-rates-rows"></tbody></table></div>
+      <form id="cleaning-rates-form">
+        <div class="edit-field-grid">
+          <label class="edit-field"><span>De</span><input name="start" type="date" required></label>
+          <label class="edit-field"><span>Até (opcional)</span><input name="end" type="date"></label>
+          <label class="edit-field"><span>Limpeza (R$)</span><input name="cleaning" type="number" min="0" step="0.01" required></label>
+          <label class="edit-field"><span>Lavagem de enxoval (R$)</span><input name="laundry" type="number" min="0" step="0.01" required></label>
+        </div>
+        <p id="cleaning-rates-error" class="new-reservation-error" role="alert" hidden></p>
+        <div class="edit-actions"><button class="primary-button" type="submit">Salvar período</button></div>
+      </form>
+    </dialog>
+    <dialog id="cleaning-price-dialog" class="reservation-dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">VALOR AVULSO</p><h2 id="cleaning-price-title">Editar valor</h2></div>
+        <button id="close-cleaning-price" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <form id="cleaning-price-form">
+        <p class="dialog-subtitle">Este valor afeta apenas este serviço, unidade e data. Deixe em branco para usar o valor do período.</p>
+        <label class="edit-field"><span>Valor (R$)</span><input name="price" type="number" min="0" step="0.01"></label>
+        <div class="edit-actions"><button class="primary-button" type="submit">Salvar valor</button></div>
+      </form>
+    </dialog>
     <dialog id="reservation-dialog" class="reservation-dialog">
       <div class="dialog-heading">
         <div>
