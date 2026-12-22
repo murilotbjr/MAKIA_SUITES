@@ -161,7 +161,7 @@ def export_reservations(rows):
                 "children": numeric(value(row, 5)),
                 "nights": nights,
                 "reservationDate": excel_date(value(row, 7)),
-                "status": status.upper(),
+                "status": "CANCELADA" if status.upper() in ("CANCELADO", "CANCELADA") else status.upper(),
                 "unit": unit,
                 "price": numeric(value(row, 9)),
                 "commission": numeric(value(row, 10)),

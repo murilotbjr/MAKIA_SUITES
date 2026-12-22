@@ -1862,12 +1862,20 @@ tbody tr:hover {
 }
 
 .secondary-button,
-.primary-button {
+.primary-button,
+.danger-button {
   min-height: 38px;
   padding: 0 14px;
   border-radius: 7px;
   font-size: 12px;
   font-weight: 800;
+}
+
+.danger-button {
+  margin-right: auto;
+  border: 1px solid #d79a94;
+  background: #fff7f5;
+  color: #9b4038;
 }
 
 .secondary-button {

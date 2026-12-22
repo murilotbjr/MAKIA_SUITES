@@ -13,7 +13,6 @@ const stateLabels = {
 const statusLabels = {
   OK: "Confirmada",
   CANCELADA: "Cancelada",
-  CANCELADO: "Cancelada",
   REPASSADA: "Repassada",
   BLOQUEADO: "Bloqueado",
   "": "Sem status",
@@ -916,7 +915,7 @@ function openReservationEditor(reservation) {
     } else if (column.key === "status" || column.key === "paymentStatus") {
       input = makeElement("select", "");
       const statusOptions = column.key === "status"
-        ? ["OK", "CANCELADA", "CANCELADO", "REPASSADA", "BLOQUEADO"]
+        ? ["OK", "CANCELADA", "REPASSADA", "BLOQUEADO"]
         : ["RECEBIDO", "PENDENTE", "-"];
       for (const optionValue of statusOptions) {
         input.append(new Option(statusLabels[optionValue] || optionValue, optionValue));
@@ -967,7 +966,6 @@ function calculateReservationFields(reservation) {
 
   reservation.check = Number(reservation.receivedAmount || 0) - Number(reservation.net || 0);
   reservation.paymentStatus = reservation.status === "CANCELADA"
-    || reservation.status === "CANCELADO"
     || reservation.status === "BLOQUEADO"
     || !reservation.status
       ? "-"
@@ -1636,8 +1634,26 @@ elements.periodEnd.addEventListener("change", () => {
 document.querySelector("#close-dialog").addEventListener("click", () => elements.dialog.close());
 const closeEditDialog = document.querySelector("#close-edit-dialog");
 const cancelEdit = document.querySelector("#cancel-edit");
+const cancelReservation = document.querySelector("#cancel-reservation");
 closeEditDialog.addEventListener("click", () => elements.editDialog.close());
 cancelEdit.addEventListener("click", () => elements.editDialog.close());
+cancelReservation.addEventListener("click", () => {
+  const reservation = dataset.reservations.find((item) => item.id === editingReservationId);
+  if (!reservation) return;
+  if (!window.confirm("Cancelar esta reserva?")) return;
+
+  reservation.status = "CANCELADA";
+  reservation.unit = "-";
+  reservation.price = 0;
+  reservation.commission = 0;
+  reservation.cleaningFee = 0;
+  reservation.net = 0;
+  reservation.receivedAmount = 0;
+  calculateReservationFields(reservation);
+  saveReservationOverrides();
+  elements.editDialog.close();
+  renderAll();
+});
 elements.editForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const reservation = dataset.reservations.find((item) => item.id === editingReservationId);
