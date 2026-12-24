@@ -11,6 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script src="cleanings.js" defer></script>
+    <script src="reservation-csv.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -146,12 +147,17 @@
               <button id="export-reservations-button" class="new-reservation-button export-reservations-button" type="button">
                 Exportar planilha
               </button>
+              <button id="import-reservations-button" class="new-reservation-button export-reservations-button" type="button" disabled>
+                Importar CSV
+              </button>
+              <input id="import-reservations-file" type="file" accept=".csv,text/csv" hidden>
               <button id="new-reservation-button" class="new-reservation-button" type="button">
                 + Nova reserva
               </button>
               <div id="column-selector" class="column-selector" hidden></div>
             </div>
             <p class="result-count" id="reservation-count" aria-live="polite"></p>
+            <p class="result-count" id="reservation-import-status" role="status" aria-live="polite"></p>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -209,6 +215,20 @@
       </footer>
     </div>
 
+    <dialog id="reservation-import-dialog" class="reservation-dialog reservation-edit-dialog" aria-labelledby="reservation-import-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">IMPORTAÇÃO LOCAL</p><h2 id="reservation-import-title">Revisar divergências</h2></div>
+        <button id="close-reservation-import" class="icon-button close-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <p class="dialog-subtitle">Ao confirmar, as reservas e os ajustes de limpeza presentes no CSV substituirão os deste navegador. Confira as divergências e exporte um backup antes de prosseguir. Reservas novas usam valores padrão; saídas canceladas são retiradas da programação.</p>
+      <p id="reservation-import-summary" aria-live="polite"></p>
+      <div id="reservation-import-differences" class="reservation-import-differences"></div>
+      <p id="reservation-import-error" class="new-reservation-error" role="alert" hidden></p>
+      <div class="edit-actions">
+        <button id="cancel-reservation-import" class="secondary-button" type="button">Cancelar</button>
+        <button id="confirm-reservation-import" class="primary-button" type="button">Confirmar substituição</button>
+      </div>
+    </dialog>
     <dialog id="cleaning-schedule-dialog" class="reservation-dialog reservation-edit-dialog" aria-labelledby="cleaning-schedule-title">
       <div class="dialog-heading">
         <div><p class="eyebrow">PROGRAMAÇÃO MENSAL</p><h2 id="cleaning-schedule-title">Exportar programação</h2></div>

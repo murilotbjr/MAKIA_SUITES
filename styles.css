@@ -1327,6 +1327,16 @@ h1 {
   font-size: 15px;
 }
 
+.reservation-import-differences {
+  max-height: 45vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.reservation-import-differences li {
+  margin-bottom: 8px;
+}
+
 .cleanings-actions {
   display: flex;
   flex-wrap: wrap;

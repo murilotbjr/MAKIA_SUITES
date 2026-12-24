@@ -55,6 +55,42 @@ test("valores anteriores ao histórico ficam indefinidos", () => {
   assert.equal(item.price, null);
 });
 
+test("importação prioriza novas saídas e cancelamentos sem apagar outros serviços", () => {
+  const before = [
+    { status: "OK", unit: "306A", checkOut: "2026-01-03" },
+    { status: "OK", unit: "103C", checkOut: "2026-01-03" },
+  ];
+  const after = [
+    { status: "CANCELADA", unit: "-", checkOut: "2026-01-03" },
+    { status: "OK", unit: "103C", checkOut: "2026-01-03" },
+    { status: "OK", unit: "109C", checkOut: "2026-01-04" },
+  ];
+  const settings = { rates: model.defaultRates, overrides: {
+    "2026-01-03|306A|cleaning": { checked: true, price: 99 },
+    "2026-01-03|103C|cleaning": { checked: false, price: 20 },
+    "2026-01-04|109C|cleaning": { checked: false, price: 33 },
+    "2026-01-04|109C|laundry": { checked: false, price: 44 },
+  } };
+  const extras = new Set(["2026-01-03|306A|cleaning"]);
+  const result = model.reconcileImport(before, after, settings, extras, ["306A", "103C", "109C", "215D"]);
+  const checkouts = model.checkoutKeys(after);
+  assert.deepEqual(result.overrides["2026-01-03|306A|cleaning"], { checked: false, price: 99 });
+  assert.equal(model.serviceState("2026-01-03", "306A", "cleaning", checkouts, extras, result.overrides, result.rates).checked, false);
+  assert.deepEqual(result.overrides["2026-01-03|103C|cleaning"], { checked: false, price: 20 });
+  for (const service of ["cleaning", "laundry"]) {
+    const state = model.serviceState("2026-01-04", "109C", service, checkouts, extras, result.overrides, result.rates);
+    assert.deepEqual(state, { checked: true, price: 60, customized: false });
+  }
+  assert.equal(settings.overrides["2026-01-04|109C|cleaning"].price, 33);
+});
+
+test("valida ajustes e rejeita períodos sobrepostos e preços inválidos", () => {
+  assert.doesNotThrow(() => model.validateSettings({ rates: model.defaultRates, overrides: {} }));
+  assert.throws(() => model.validateSettings({ rates: [{ start: "2026-02-30", end: null, cleaning: 1, laundry: 1 }], overrides: {} }), /inválidos/);
+  assert.throws(() => model.validateSettings({ rates: [...model.defaultRates, model.defaultRates[0]], overrides: {} }), /sobrepostos/);
+  assert.throws(() => model.validateSettings({ rates: model.defaultRates, overrides: { "2026-01-01|306A|cleaning": { price: -1 } } }), /inválido/);
+});
+
 test("programação mensal ordena datas e marca apenas entradas com saída da mesma unidade", () => {
   const reservations = [
     { status: "OK", unit: "306A", checkOut: "2026-12-13", checkIn: "2026-12-01", adults: 2, children: 0 },

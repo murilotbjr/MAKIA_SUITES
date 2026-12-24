@@ -43,6 +43,61 @@ const cleaningModel = (() => {
       .map((reservation) => `${reservation.checkOut}|${reservation.unit}`));
   }
 
+  function validateSettings(settings) {
+    const validDate = (date) => {
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+      const value = new Date(`${date}T00:00:00Z`);
+      return !Number.isNaN(value.valueOf()) && value.toISOString().slice(0, 10) === date;
+    };
+    const validAmount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+    if (!settings || typeof settings !== "object" || !Array.isArray(settings.rates)
+        || !settings.rates.length || !settings.overrides
+        || typeof settings.overrides !== "object" || Array.isArray(settings.overrides)) {
+      throw new Error("Os ajustes de limpeza estão em formato inválido.");
+    }
+    let previousEnd = "";
+    for (const rate of settings.rates) {
+      if (!rate || !validDate(rate.start) || (rate.end !== null && !validDate(rate.end))
+          || (rate.end && rate.end < rate.start) || !validAmount(rate.cleaning)
+          || !validAmount(rate.laundry) || previousEnd === null
+          || (previousEnd && rate.start <= previousEnd)) {
+        throw new Error("Os valores de limpeza por período são inválidos ou sobrepostos.");
+      }
+      previousEnd = rate.end;
+    }
+    for (const [key, entry] of Object.entries(settings.overrides)) {
+      const parts = key.split("|");
+      if (parts.length !== 3 || !validDate(parts[0]) || !parts[1]
+          || !["cleaning", "laundry"].includes(parts[2])
+          || !entry || typeof entry !== "object" || Array.isArray(entry)
+          || Object.keys(entry).some((name) => !["checked", "price"].includes(name))
+          || ("checked" in entry && typeof entry.checked !== "boolean")
+          || ("price" in entry && !validAmount(entry.price))) {
+        throw new Error(`Ajuste de limpeza inválido: ${key}.`);
+      }
+    }
+    return settings;
+  }
+
+  function reconcileImport(previous, next, settings, extras, units) {
+    const before = checkoutKeys(previous.filter((reservation) => units.includes(reservation.unit)));
+    const after = checkoutKeys(next.filter((reservation) => units.includes(reservation.unit)));
+    const overrides = { ...settings.overrides };
+    for (const key of new Set([...before, ...after])) {
+      if (before.has(key) === after.has(key)) continue;
+      for (const service of ["cleaning", "laundry"]) {
+        const serviceKey = `${key}|${service}`;
+        const entry = { ...overrides[serviceKey] };
+        if (!after.has(key) && extras.has(serviceKey)) entry.checked = false;
+        else delete entry.checked;
+        if (after.has(key)) delete entry.price;
+        if (Object.keys(entry).length) overrides[serviceKey] = entry;
+        else delete overrides[serviceKey];
+      }
+    }
+    return { ...settings, overrides };
+  }
+
   function monthlySchedule(reservations, units, month) {
     const days = new Map();
     const knownUnits = new Set(units);
@@ -106,7 +161,7 @@ const cleaningModel = (() => {
     return { checked, price, customized: saved.price != null };
   }
 
-  return { defaultRates, replaceRates, checkoutKeys, monthlySchedule, importedExtras, serviceState };
+  return { defaultRates, replaceRates, checkoutKeys, validateSettings, reconcileImport, monthlySchedule, importedExtras, serviceState };
 })();
 
 if (typeof module !== "undefined") module.exports = cleaningModel;

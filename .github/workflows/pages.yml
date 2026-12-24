@@ -25,7 +25,7 @@ jobs:
       - name: Prepare site files
         run: |
           mkdir -p "$RUNNER_TEMP/makia-pages"
-          cp index.html styles.css app.js cleanings.js data.json \
+          cp index.html styles.css app.js cleanings.js reservation-csv.js data.json \
             "LOGO_MAKIA_SUITES-02 (1).png" \
             "$RUNNER_TEMP/makia-pages/"
       - name: Upload site

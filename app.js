@@ -40,6 +40,13 @@ const elements = {
   reservationPeriodMode: document.querySelector("#reservation-period-mode"),
   newReservationButton: document.querySelector("#new-reservation-button"),
   exportReservationsButton: document.querySelector("#export-reservations-button"),
+  importReservationsButton: document.querySelector("#import-reservations-button"),
+  importReservationsFile: document.querySelector("#import-reservations-file"),
+  importReservationsDialog: document.querySelector("#reservation-import-dialog"),
+  importReservationsSummary: document.querySelector("#reservation-import-summary"),
+  importReservationsDifferences: document.querySelector("#reservation-import-differences"),
+  importReservationsError: document.querySelector("#reservation-import-error"),
+  importReservationsStatus: document.querySelector("#reservation-import-status"),
   reservationCount: document.querySelector("#reservation-count"),
   reservationRows: document.querySelector("#reservation-rows"),
   reservationHeader: document.querySelector("#reservation-header"),
@@ -231,7 +238,10 @@ const reservationColumnDateRanges = Object.create(null);
 const reservationColumnDateSelections = Object.create(null);
 const reservationEditStorageKey = "makia-suites-reservation-overrides";
 const reservationNewStorageKey = "makia-suites-new-reservations";
+const reservationSnapshotStorageKey = "makia-suites-reservation-snapshot-v1";
 let editingReservationId = null;
+let pendingReservationImport = null;
+let usingReservationSnapshot = false;
 
 const calculatedReservationFields = new Set([
   "nights",
@@ -998,7 +1008,13 @@ function openCleaningPriceEditor(date) {
 
 function saveCleaningSettings(settings) {
   try {
-    localStorage.setItem(cleaningStorageKey, JSON.stringify(settings));
+    if (usingReservationSnapshot) {
+      localStorage.setItem(reservationSnapshotStorageKey, JSON.stringify({
+        reservations: dataset.reservations, cleaningSettings: settings,
+      }));
+    } else {
+      localStorage.setItem(cleaningStorageKey, JSON.stringify(settings));
+    }
     cleaningSettings = settings;
     return true;
   } catch (error) {
@@ -1118,6 +1134,12 @@ function calculateReservationFields(reservation) {
 }
 
 function saveReservationOverrides() {
+  if (usingReservationSnapshot) {
+    localStorage.setItem(reservationSnapshotStorageKey, JSON.stringify({
+      reservations: dataset.reservations, cleaningSettings,
+    }));
+    return;
+  }
   let overrides = {};
   try {
     overrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
@@ -1144,56 +1166,20 @@ function findReservationConflict(unit, checkIn, checkOut, ignoredId = null) {
 }
 
 function saveNewReservations() {
+  if (usingReservationSnapshot) {
+    localStorage.setItem(reservationSnapshotStorageKey, JSON.stringify({
+      reservations: dataset.reservations, cleaningSettings,
+    }));
+    return;
+  }
   const newReservations = dataset.reservations.filter((reservation) => (
     reservation.isNewPortalReservation
   ));
   localStorage.setItem(reservationNewStorageKey, JSON.stringify(newReservations));
 }
 
-function csvCell(value) {
-  if (value === null || value === undefined) return "";
-  const text = String(value);
-  if (/[;"\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
 function exportReservationsSpreadsheet() {
-  const headers = [
-    "Hóspede Principal", "Check-in", "Check-out", "Hóspedes Adultos",
-    "Crianças", "Diárias", "Data Reserva", "Status", "Preço",
-    "Comissão", "Valor Limpeza", "Apartamento Designado", "Líquido",
-    "Observações / Solicitações", "Fonte", "Data PG esperado", "Mês",
-    "Apoio", "Data", "Valor Recebido", "Check", "Recebimento",
-    "Distribuição",
-  ];
-  const rows = dataset.reservations.map((reservation) => [
-    reservation.guest,
-    reservation.checkIn,
-    reservation.checkOut,
-    reservation.adults,
-    reservation.children,
-    reservation.nights,
-    reservation.reservationDate,
-    reservation.status,
-    reservation.price,
-    reservation.commission,
-    reservation.cleaningFee,
-    reservation.unit,
-    reservation.net,
-    reservation.notes,
-    reservation.source,
-    reservation.expectedPayment,
-    reservation.month,
-    reservation.support,
-    reservation.date,
-    reservation.receivedAmount,
-    reservation.check,
-    reservation.paymentStatus,
-    reservation.distribution,
-  ]);
-  const csv = "\ufeff" + [headers, ...rows]
-    .map((row) => row.map(csvCell).join(";"))
-    .join("\r\n");
+  const csv = reservationCsv.serialize(dataset.reservations, cleaningSettings);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -1573,23 +1559,35 @@ async function initialize() {
       }
       cleaningSettings = settings;
     }
-    try {
-      const newReservations = JSON.parse(localStorage.getItem(reservationNewStorageKey) || "[]");
-      if (Array.isArray(newReservations)) {
-        dataset.reservations.push(...newReservations);
+    const snapshot = localStorage.getItem(reservationSnapshotStorageKey);
+    if (snapshot !== null) {
+      const saved = JSON.parse(snapshot);
+      const reservations = Array.isArray(saved) ? saved : saved.reservations;
+      if (!Array.isArray(reservations) || !reservations.every((record) => record && typeof record.id === "string")) {
+        throw new Error("A lista de reservas importada neste navegador é inválida.");
       }
-    } catch (_error) {
-      localStorage.removeItem(reservationNewStorageKey);
-    }
-    try {
-      const savedOverrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
-      for (const reservation of dataset.reservations) {
-        if (savedOverrides[reservation.id]) {
-          Object.assign(reservation, savedOverrides[reservation.id]);
+      dataset.reservations = reservations;
+      if (!Array.isArray(saved)) cleaningSettings = cleaningModel.validateSettings(saved.cleaningSettings);
+      usingReservationSnapshot = true;
+    } else {
+      try {
+        const newReservations = JSON.parse(localStorage.getItem(reservationNewStorageKey) || "[]");
+        if (Array.isArray(newReservations)) {
+          dataset.reservations.push(...newReservations);
         }
+      } catch (_error) {
+        localStorage.removeItem(reservationNewStorageKey);
       }
-    } catch (_error) {
-      localStorage.removeItem(reservationEditStorageKey);
+      try {
+        const savedOverrides = JSON.parse(localStorage.getItem(reservationEditStorageKey) || "{}");
+        for (const reservation of dataset.reservations) {
+          if (savedOverrides[reservation.id]) {
+            Object.assign(reservation, savedOverrides[reservation.id]);
+          }
+        }
+      } catch (_error) {
+        localStorage.removeItem(reservationEditStorageKey);
+      }
     }
 
     elements.generatedAt.textContent = dataset.generatedAt
@@ -1601,6 +1599,7 @@ async function initialize() {
     renderReservationColumnSelector();
     elements.monthPicker.value = initialMonth();
     elements.monthPicker.disabled = false;
+    elements.importReservationsButton.disabled = false;
     elements.cleaningScheduleButton.disabled = false;
     elements.unitFilter.disabled = false;
     elements.previousMonth.disabled = false;
@@ -1722,6 +1721,121 @@ document.querySelector("#cancel-new-reservation").addEventListener("click", () =
   document.querySelector("#new-reservation-dialog").close();
 });
 elements.exportReservationsButton.addEventListener("click", exportReservationsSpreadsheet);
+elements.importReservationsButton.addEventListener("click", () => elements.importReservationsFile.click());
+elements.importReservationsFile.addEventListener("change", async () => {
+  const file = elements.importReservationsFile.files[0];
+  if (!file) return;
+  try {
+    const imported = reservationCsv.parse(await file.text());
+    pendingReservationImport = reservationCsv.compare(
+      imported, dataset.reservations, () => `import-${crypto.randomUUID()}`,
+    );
+    const sourceSettings = imported.cleaningSettings
+      ? cleaningModel.validateSettings(imported.cleaningSettings) : cleaningSettings;
+    pendingReservationImport.cleaningSettings = cleaningModel.reconcileImport(
+      dataset.reservations, pendingReservationImport.records, sourceSettings, importedCleaningExtras, dataset.units,
+    );
+    const { added, changed, removed } = pendingReservationImport;
+    elements.importReservationsSummary.textContent =
+      `${added.length} adicionada(s), ${changed.length} alterada(s), ${removed.length} removida(s).`
+      + (imported.hasIds ? "" : " CSV antigo sem IDs: confira possíveis adições e remoções que sejam a mesma reserva.");
+    elements.importReservationsDifferences.replaceChildren();
+    const describe = (record) => `${record.guest || "Sem hóspede"} · ${record.unit || "sem unidade"} · ${record.checkIn ? formatDate(record.checkIn) : "sem check-in"}`;
+    function section(title, items, render) {
+      if (!items.length) return;
+      const heading = makeElement("h3", "", title);
+      const list = makeElement("ul");
+      for (const item of items) {
+        const li = makeElement("li");
+        render(li, item);
+        list.append(li);
+      }
+      elements.importReservationsDifferences.append(heading, list);
+    }
+    section("Adicionadas pelo CSV", added, (li, item) => { li.textContent = describe(item); });
+    section("Removidas da lista local", removed, (li, item) => { li.textContent = describe(item); });
+    section("Alteradas pelo CSV", changed, (li, item) => {
+      li.append(makeElement("strong", "", describe(item.before)));
+      const details = makeElement("ul");
+      for (const difference of item.differences) {
+        const value = (entry) => entry == null || entry === "" ? "(vazio)" : String(entry);
+        details.append(makeElement("li", "", `${difference.label}: ${value(difference.before)} → ${value(difference.after)}`));
+      }
+      li.append(details);
+    });
+    const newSettings = pendingReservationImport.cleaningSettings;
+    const beforeCheckouts = cleaningModel.checkoutKeys(dataset.reservations.filter((item) => dataset.units.includes(item.unit)));
+    const afterCheckouts = cleaningModel.checkoutKeys(pendingReservationImport.records.filter((item) => dataset.units.includes(item.unit)));
+    const checkoutChanges = [...new Set([...beforeCheckouts, ...afterCheckouts])].sort()
+      .filter((key) => beforeCheckouts.has(key) !== afterCheckouts.has(key))
+      .map((key) => {
+        const [date, unit] = key.split("|");
+        return `${formatDate(date)} · ${unit}: ${afterCheckouts.has(key) ? "incluir serviços com valores do período" : "retirar serviços previstos"}`;
+      });
+    section("Programação por check-out", checkoutChanges, (li, item) => { li.textContent = item; });
+    const rateDescription = (rate) =>
+      `${formatDate(rate.start)} a ${rate.end ? formatDate(rate.end) : "sem fim"}: limpeza ${formatCurrency(rate.cleaning)}, enxoval ${formatCurrency(rate.laundry)}`;
+    const oldRates = cleaningSettings.rates.map(rateDescription);
+    const newRates = newSettings.rates.map(rateDescription);
+    const rateDifferences = [
+      ...oldRates.filter((rate) => !newRates.includes(rate)).map((rate) => `Removido: ${rate}`),
+      ...newRates.filter((rate) => !oldRates.includes(rate)).map((rate) => `Novo: ${rate}`),
+    ];
+    section("Valores de limpeza por período", rateDifferences, (li, item) => { li.textContent = item; });
+    const overrideDescription = (entry) => {
+      if (!entry || !Object.keys(entry).length) return "padrão automático";
+      const state = entry.checked === undefined ? "marcação automática" : entry.checked ? "marcado" : "desmarcado";
+      return `${state}; ${entry.price === undefined ? "valor do período" : formatCurrency(entry.price)}`;
+    };
+    const keys = new Set([...Object.keys(cleaningSettings.overrides), ...Object.keys(newSettings.overrides)]);
+    const cleaningDifferences = [...keys].sort().flatMap((key) => {
+      const before = overrideDescription(cleaningSettings.overrides[key]);
+      const after = overrideDescription(newSettings.overrides[key]);
+      return before === after ? [] : [{ key, before, after }];
+    });
+    section("Ajustes pontuais de limpeza", cleaningDifferences, (li, item) => {
+      const [date, unit, service] = item.key.split("|");
+      li.textContent = `${formatDate(date)} · ${unit} · ${service === "cleaning" ? "Limpeza" : "Enxoval"}: ${item.before} → ${item.after}`;
+    });
+    if (!added.length && !changed.length && !removed.length && !checkoutChanges.length && !rateDifferences.length && !cleaningDifferences.length) {
+      elements.importReservationsDifferences.append(makeElement("p", "", "Nenhuma divergência encontrada."));
+    }
+    if (!imported.cleaningSettings) {
+      elements.importReservationsDifferences.prepend(makeElement("p", "", "CSV antigo sem ajustes de limpeza: valores e marcações locais serão mantidos, exceto nas saídas alteradas."));
+    }
+    elements.importReservationsError.hidden = true;
+    elements.importReservationsDialog.showModal();
+  } catch (error) {
+    alert(`Não foi possível importar o CSV: ${error.message}`);
+  } finally {
+    elements.importReservationsFile.value = "";
+  }
+});
+function closeReservationImport() {
+  pendingReservationImport = null;
+  elements.importReservationsDialog.close();
+}
+document.querySelector("#close-reservation-import").addEventListener("click", closeReservationImport);
+document.querySelector("#cancel-reservation-import").addEventListener("click", closeReservationImport);
+document.querySelector("#confirm-reservation-import").addEventListener("click", () => {
+  if (!pendingReservationImport) return;
+  try {
+    localStorage.setItem(reservationSnapshotStorageKey, JSON.stringify({
+      reservations: pendingReservationImport.records,
+      cleaningSettings: pendingReservationImport.cleaningSettings,
+    }));
+  } catch (error) {
+    elements.importReservationsError.textContent = `Não foi possível salvar neste navegador: ${error.message}`;
+    elements.importReservationsError.hidden = false;
+    return;
+  }
+  dataset.reservations = pendingReservationImport.records;
+  cleaningSettings = pendingReservationImport.cleaningSettings;
+  usingReservationSnapshot = true;
+  elements.importReservationsStatus.textContent = `${dataset.reservations.length} reserva(s) e ajustes de limpeza salvos neste navegador.`;
+  closeReservationImport();
+  renderAll();
+});
 document.querySelector("#new-reservation-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -1786,7 +1900,14 @@ document.querySelector("#new-reservation-form").addEventListener("submit", (even
   };
   calculateReservationFields(reservation);
   dataset.reservations.push(reservation);
-  saveNewReservations();
+  try {
+    saveNewReservations();
+  } catch (error) {
+    dataset.reservations.pop();
+    errorElement.textContent = `Não foi possível salvar a reserva neste navegador: ${error.message}`;
+    errorElement.hidden = false;
+    return;
+  }
   document.querySelector("#new-reservation-dialog").close();
   renderAll();
 });
@@ -1876,6 +1997,7 @@ cancelReservation.addEventListener("click", () => {
   if (!reservation) return;
   if (!window.confirm("Cancelar esta reserva?")) return;
 
+  const previous = { ...reservation };
   reservation.status = "CANCELADA";
   reservation.unit = "-";
   reservation.price = 0;
@@ -1884,7 +2006,13 @@ cancelReservation.addEventListener("click", () => {
   reservation.net = 0;
   reservation.receivedAmount = 0;
   calculateReservationFields(reservation);
-  saveReservationOverrides();
+  try {
+    saveReservationOverrides();
+  } catch (error) {
+    Object.assign(reservation, previous);
+    alert(`Não foi possível salvar o cancelamento neste navegador: ${error.message}`);
+    return;
+  }
   elements.editDialog.close();
   renderAll();
 });
@@ -1893,6 +2021,7 @@ elements.editForm.addEventListener("submit", (event) => {
   const reservation = dataset.reservations.find((item) => item.id === editingReservationId);
   if (!reservation) return;
 
+  const previous = { ...reservation };
   for (const column of reservationColumns) {
     if (column.key === "guests" || calculatedReservationFields.has(column.key)) continue;
     const input = elements.editForm.elements.namedItem(column.key);
@@ -1909,7 +2038,13 @@ elements.editForm.addEventListener("submit", (event) => {
   }
 
   calculateReservationFields(reservation);
-  saveReservationOverrides();
+  try {
+    saveReservationOverrides();
+  } catch (error) {
+    Object.assign(reservation, previous);
+    alert(`Não foi possível salvar a reserva neste navegador: ${error.message}`);
+    return;
+  }
   elements.editDialog.close();
   renderAll();
 });

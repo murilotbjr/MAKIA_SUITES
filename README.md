@@ -45,6 +45,27 @@ Excel por meio do botão Exportar planilha. GitHub Pages não possui acesso ao
 arquivo `.xlsx` local e, por segurança, não grava diretamente na planilha;
 o CSV pode ser usado para atualizar a aba DADOS RESERVAS.
 
+Para transferir reservas e ajustes de limpeza entre dispositivos, exporte o CSV completo no
+dispositivo de origem e use **Importar CSV** na aba Reservas do dispositivo de
+destino. O arquivo é lido somente no navegador; antes da confirmação, são
+listadas reservas adicionadas, removidas, campos alterados e diferenças de
+limpeza. Ao confirmar, o CSV substitui integralmente as reservas e os ajustes de
+limpeza locais. Faça um backup com **Exportar
+planilha** antes de importar, pois alterações exclusivas do destino podem ser
+sobrescritas. Atualizações posteriores continuam locais e exigem nova
+exportação/importação; não há sincronização automática.
+
+Exportações novas incluem ID, CHECAGEM e os ajustes de limpeza para preservar a identidade e os campos
+das reservas. CSVs anteriores também são aceitos; sem IDs, a comparação usa
+correspondências únicas e pode apresentar uma alteração como remoção e
+adição. Reservas antigas não identificadas podem perder campos não presentes
+no CSV original. CSVs anteriores sem ajustes de limpeza mantêm os valores e
+marcações locais, exceto nas saídas alteradas. Novos check-outs são marcados
+com os valores do período, descartando ajustes pontuais conflitantes; saídas
+canceladas são desmarcadas quando nenhuma outra reserva tem check-out para a
+mesma unidade e data. Se não houver preço definido para o período, o total
+aparecerá como parcial até que um valor seja cadastrado.
+
 Ao selecionar status BLOQUEADO no cadastro, o portal padroniza
 Hóspede Principal como “Bloqueio Proprietário”, 5 adultos, preço/comissão zero
 e fonte Direto. Os bloqueios existentes da aba CALENDÁRIO da planilha são
@@ -64,7 +85,8 @@ de reservas confirmadas, repassadas ou bloqueios marcam automaticamente os
 dois serviços; cancelamentos não os geram. Serviços avulsos importados da
 planilha que não correspondiam a um check-out original também são preservados.
 Os checkboxes permitem ajustes manuais, que têm prioridade sobre a programação
-automática mesmo após alterações nas reservas.
+automática mesmo após alterações nas reservas, exceto ao importar uma
+alteração de check-out conforme descrito acima.
 
 O botão **Valores por período** permite consultar e substituir os preços dos
 serviços por intervalo, inclusive com data final em aberto. Foram importados os
@@ -100,7 +122,7 @@ arquivo e publique a alteração junto com o site.
 
 ## Publicar no GitHub Pages
 
-1. Envie `index.html`, `styles.css`, `app.js`, `cleanings.js`, `data.json`, o arquivo
+1. Envie `index.html`, `styles.css`, `app.js`, `cleanings.js`, `reservation-csv.js`, `data.json`, o arquivo
    `LOGO_MAKIA_SUITES-02 (1).png` e
    `.github/workflows/pages.yml` para o repositório.
 2. Em **Settings → Pages**, selecione **GitHub Actions** como origem.
