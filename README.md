@@ -47,7 +47,10 @@ o CSV pode ser usado para atualizar a aba DADOS RESERVAS.
 
 Para transferir reservas e ajustes de limpeza entre dispositivos, exporte o CSV completo no
 dispositivo de origem e use **Importar CSV** na aba Reservas do dispositivo de
-destino. O arquivo é lido somente no navegador; antes da confirmação, são
+destino, ou **Atualizar CSV de Reservas** na janela inicial. A janela informa o
+nome do último CSV importado com sucesso neste navegador; para importações
+anteriores a esse recurso, o nome não está disponível. O arquivo é lido somente
+no navegador; antes da confirmação, são
 listadas reservas adicionadas, removidas, campos alterados e diferenças de
 limpeza. Ao confirmar, o CSV substitui integralmente as reservas e os ajustes de
 limpeza locais. Faça um backup com **Exportar

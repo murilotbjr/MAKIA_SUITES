@@ -215,6 +215,17 @@
       </footer>
     </div>
 
+    <dialog id="startup-dialog" class="reservation-dialog" aria-labelledby="startup-title">
+      <div class="dialog-heading">
+        <h2 id="startup-title">Makia Suites - Portal de Gestão - Versão de Testes</h2>
+      </div>
+      <p class="dialog-subtitle">As alterações ficam apenas neste navegador. Para atualizar os dados, selecione um CSV de reservas.</p>
+      <p id="startup-last-import" class="startup-last-import" aria-live="polite">Carregando informações locais...</p>
+      <div class="startup-actions">
+        <button id="startup-import" class="primary-button" type="button" disabled>Atualizar CSV de Reservas</button>
+        <button id="startup-view" class="secondary-button" type="button" autofocus>Apenas visualizar</button>
+      </div>
+    </dialog>
     <dialog id="reservation-import-dialog" class="reservation-dialog reservation-edit-dialog" aria-labelledby="reservation-import-title">
       <div class="dialog-heading">
         <div><p class="eyebrow">IMPORTAÇÃO LOCAL</p><h2 id="reservation-import-title">Revisar divergências</h2></div>
